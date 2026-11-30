@@ -61,6 +61,18 @@ const readSheet = () => {
 };
 const text = (v?: string | null) => <Typography className="f-14">{v || "-"}</Typography>;
 
+// No sheet yet: a plain empty state (the only upload button is "Upload NHF sheet" at the top right).
+const EmptyState: React.FC = () => (
+  <Box sx={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", py: 6, px: 2, gap: 1 }}>
+    <Image src="/images/no-data.png" alt="" width={160} height={160} />
+    <Typography variant="h6">No NHF sheet uploaded yet</Typography>
+    <Typography className="f-14" color="textSecondary" maxWidth={520}>
+      Upload the NHF Excel with <b>Upload NHF sheet</b> at the top right. Its codes and base rates will show here, and
+      templates read the rates from this list.
+    </Typography>
+  </Box>
+);
+
 // Survey › Settings › NHF rates: one list of codes per uploaded NHF sheet, with versions.
 // Same layout as the other lists: search + filter, columns (eye) and ⋮ menu, table, pagination footer.
 const NhfRates: React.FC = () => {
@@ -269,7 +281,8 @@ const NhfRates: React.FC = () => {
             >
               {sheets.map((s) => (
                 <MenuItem key={s.id} value={s.id}>
-                  {s.name} · v{s.current_version?.version ?? 0}
+                  {s.name} · v{s.current_version?.version ?? 0} ·{" "}
+                  {s.codes_count ? `${s.codes_count.toLocaleString("en-GB")} codes` : "no codes yet"}
                 </MenuItem>
               ))}
             </CustomSelect>
@@ -286,6 +299,15 @@ const NhfRates: React.FC = () => {
               </Typography>
               <Typography className="f-14" color="textSecondary">
                 Used by <b>{sheet.used_by_template_lines}</b> template {sheet.used_by_template_lines === 1 ? "line" : "lines"}
+              </Typography>
+              <Typography className="f-14" color="textSecondary">
+                {sheet.current_version?.file_name ? (
+                  <>
+                    File <b>{sheet.current_version.file_name}</b> · imported {shortDate(sheet.current_version.created_at)}
+                  </>
+                ) : (
+                  "No file imported"
+                )}
               </Typography>
             </Stack>
           </>
@@ -307,20 +329,17 @@ const NhfRates: React.FC = () => {
             <li><b>The code is the link.</b> Templates keep only the code; the description, UOM and rate are read from here, so a change here shows in every template at once.</li>
             <li><b>Base rate only.</b> The sheet’s UPLIFT and PRICE columns are not imported. Uplift is set on each project (Project › Settings).</li>
             <li><b>Versions, nothing is lost.</b> Uploading the same sheet again makes a new version (v1 → v2). Old versions stay under ⋮ › Versions and can be restored.</li>
-            <li><b>Two sheets, same code?</b> The sheet with the later effective date is used. Codes without a rate in the file (e.g. DCK105) are skipped; add them with <b>Add element</b>.</li>
+            <li><b>New sheet name = new entry.</b> Uploading a sheet with a new tab name (e.g. “NHF 8.0”) adds it to the dropdown. Other sheets stay as they are.</li>
+            <li><b>Two sheets, same code?</b> The sheet with the later effective date is used. Every code in the file is added, including the company DCK… codes; a code without a rate (e.g. DCK105) is skipped – add it with <b>Add element</b>.</li>
+            <li><b>Add by hand.</b> <b>Add element</b> adds one or many codes to the selected sheet only. Any code can be edited or deleted.</li>
+            <li><b>Show or hide columns.</b> Use the eye button to choose the columns you see. Code is always shown, and your choice is remembered.</li>
+            <li><b>Template import is separate.</b> A template brings only areas, groups and elements with their codes. The rate shows because the code is found here.</li>
           </Box>
         </Alert>
       </Collapse>
 
       {!sheets.length ? (
-        <Box sx={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", py: 6, gap: 1 }}>
-          <Image src="/images/no-data.png" alt="No NHF sheet" width={160} height={160} />
-          <Typography variant="h6">No NHF sheet uploaded yet</Typography>
-          <Typography className="f-14" color="textSecondary">Upload the NHF Excel. Each sheet you upload shows here under its tab name.</Typography>
-          <Button variant="contained" startIcon={<IconUpload width={18} />} onClick={() => setImportFor(null)} sx={{ mt: 1 }}>
-            Upload NHF sheet
-          </Button>
-        </Box>
+        <EmptyState />
       ) : (
         <>
           <Divider />
@@ -330,10 +349,11 @@ const NhfRates: React.FC = () => {
               <TextField
                 size="small"
                 variant="outlined"
-                placeholder="Search code or description..."
+                placeholder="Code, words or both, e.g. 4600, door closer"
+                title="Words can be in any order; a small typo is fine."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                sx={{ minWidth: { sm: 300 } }}
+                sx={{ minWidth: { sm: 340 } }}
                 slotProps={{
                   input: {
                     endAdornment: (

@@ -43,6 +43,7 @@ type Preview = {
   mapping: Mapping;
   has_price_column: boolean;
   has_uplift_column: boolean;
+  rate_is_price: boolean;
   stats: { codes: number; no_rate: number; duplicates: number };
   sample: any[];
   target: { id: number; name: string } | null;
@@ -334,6 +335,12 @@ const ImportDialog: React.FC<Props> = ({ open, target, onClose, onImported }) =>
               <Alert severity="info">
                 This file also has <b>UPLIFT</b> and <b>PRICE</b> columns. They are not imported: we import the base{" "}
                 <b>RATE</b> only, and the uplift is set on each project.
+              </Alert>
+            )}
+            {p.rate_is_price && (
+              <Alert severity="warning">
+                The rate column is <b>PRICE</b>. If it already includes uplift, choose the base <b>RATE</b> column
+                instead, or the project uplift will be added twice.
               </Alert>
             )}
             {missing ? (
