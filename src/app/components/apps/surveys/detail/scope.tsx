@@ -1,10 +1,28 @@
 "use client";
 
 import React, { useState } from "react";
-import { Box, Divider, IconButton, ListItemIcon, Menu, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from "@mui/material";
-import { IconChevronDown, IconChevronRight, IconCurrencyPound, IconDotsVertical, IconEye, IconFileText, IconListDetails } from "@tabler/icons-react";
+import { Box, Button, Divider, IconButton, ListItemIcon, Menu, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from "@mui/material";
+import {
+  IconArrowBackUp,
+  IconArrowsExchange,
+  IconBan,
+  IconCheck,
+  IconChevronDown,
+  IconChevronRight,
+  IconCurrencyPound,
+  IconDotsVertical,
+  IconEdit,
+  IconEye,
+  IconFileText,
+  IconListDetails,
+  IconPlus,
+  IconSend,
+  IconTrash,
+  IconUser,
+} from "@tabler/icons-react";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
-import { ScopeOfWorks, SurveyDetail, longDate } from "../list/types";
+import { ScopeOfWorks, ScopeVariation, SurveyDetail, longDate } from "../list/types";
+import { VoAction } from "./variations/types";
 
 // Survey page (office): the totals cards above the tabs, and the Scope of Works card on the Overview tab —
 // the Initial Scope and every variation, each with its own items, value and approval (same as the demo).
@@ -163,6 +181,109 @@ const SowRow: React.FC<{
   </Paper>
 );
 
+/** A variation row: status, value, the items by area, and every action of the variation in its ⋮ menu. */
+const VoRow: React.FC<{ v: ScopeVariation; open: boolean; onToggle: () => void; onOpenVo: (id: number, action?: VoAction) => void }> = ({ v, open, onToggle, onOpenVo }) => {
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
+  const st = VO_STATUS[v.status] ?? { label: v.status, color: "default" as const };
+  const go = (action?: VoAction) => {
+    setMenu(null);
+    onOpenVo(v.id, action);
+  };
+  const item = (icon: React.ReactNode, label: string, action?: VoAction, danger = false) => (
+    <MenuItem key={label} onClick={() => go(action)} sx={danger ? { color: "error.main" } : undefined}>
+      <ListItemIcon sx={danger ? { color: "error.main" } : undefined}>{icon}</ListItemIcon>
+      {label}
+    </MenuItem>
+  );
+  const items: React.ReactNode[] = [
+    item(<IconEye size={18} />, v.status === "draft" ? "View & edit details" : v.status === "review" ? "View details & price" : "View details"),
+  ];
+  if (v.status === "draft")
+    items.push(
+      item(<IconEdit size={18} />, "Add or edit elements", "elements"),
+      item(<IconBan size={18} />, "Omit from Initial Scope", "omit"),
+      item(<IconSend size={18} />, `Send to ${v.surveyor}`, "send"),
+    );
+  if (v.can_recall) items.push(item(<IconUser size={18} />, "Change surveyor", "surveyor"), item(<IconArrowBackUp size={18} />, "Recall to draft (edit the list)", "recall"));
+  if (v.status === "review") {
+    if (v.to_price) items.push(item(<IconCheck size={18} />, "Confirm all with a rate", "confirm_all"));
+    items.push(
+      item(<IconPlus size={18} />, "Add priced line", "priced"),
+      item(<IconBan size={18} />, "Omit from Initial Scope", "omit"),
+      item(<IconArrowsExchange size={18} />, "Send back to surveyor", "rework"),
+      item(<IconCheck size={18} />, "Approve variation", "approve"),
+    );
+  }
+  if (v.status === "approved") items.push(v.client_approved ? item(<IconArrowBackUp size={18} />, "Undo client approval", "client_undo") : item(<IconCheck size={18} />, "Mark client approved", "client"));
+  items.push(item(<IconFileText size={18} />, "View PDF", "pdf"));
+  if (v.status === "draft") items.push(<Divider key="sep" />, item(<IconTrash size={18} />, "Delete draft", "delete", true));
+  const sub = [
+    longDate(v.at),
+    v.title,
+    v.status === "surveyor" ? `with ${v.surveyor} · ${v.checked.done} / ${v.checked.total} checked` : v.status === "review" && v.to_price ? `${v.to_price} to price` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <SowRow
+      accent="#7c3aed"
+      open={open}
+      onToggle={onToggle}
+      title={
+        <>
+          Variation {v.number}{" "}
+          <Typography component="span" variant="caption" sx={{ px: 0.75, py: 0.1, borderRadius: 1, bgcolor: "#f3e8ff", color: "#7c3aed", fontWeight: 700 }}>
+            {v.label}
+          </Typography>
+        </>
+      }
+      sub={sub}
+      amount={
+        v.priced ? (
+          <Box component="span" sx={{ color: v.total < 0 ? "error.main" : undefined }}>
+            {money(v.total)}
+          </Box>
+        ) : (
+          <Typography component="span" className="f-14" color="textSecondary">
+            Not priced
+          </Typography>
+        )
+      }
+      chips={
+        <>
+          <Chip size="small" color={st.color} label={st.label} />
+          {v.status === "approved" && <Chip size="small" variant="outlined" color={v.client_approved ? "success" : "warning"} label={v.client_approved ? "Client approved" : "Awaiting client"} />}
+        </>
+      }
+      items={v.items}
+      menu={
+        <>
+          <Tooltip title="Actions">
+            <IconButton size="small" onClick={(e) => setMenu(e.currentTarget)} aria-haspopup="menu">
+              <IconDotsVertical size={18} />
+            </IconButton>
+          </Tooltip>
+          <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}>
+            {items}
+          </Menu>
+        </>
+      }
+    >
+      {v.description && (
+        <Typography variant="body2" color="textSecondary" sx={{ px: 1, pt: 1 }}>
+          {v.description}
+        </Typography>
+      )}
+      <AreaTable areas={v.areas} priced={v.priced} />
+      {!v.priced && v.areas.length > 0 && (
+        <Typography variant="caption" color="textSecondary" sx={{ px: 1 }}>
+          Priced after the surveyor’s check.
+        </Typography>
+      )}
+    </SowRow>
+  );
+};
+
 export const ScopeOfWorksCard: React.FC<{
   s: SurveyDetail;
   scope: ScopeOfWorks;
@@ -170,7 +291,9 @@ export const ScopeOfWorksCard: React.FC<{
   onTab: (t: string) => void;
   /** version 0 = preview (not issued yet) */
   onDoc: (kind: "report" | "sow", version: number) => void;
-}> = ({ s, scope, openAll, onTab, onDoc }) => {
+  onOpenVo: (id: number, action?: VoAction) => void;
+  onNewVo: () => void;
+}> = ({ s, scope, openAll, onTab, onDoc, onOpenVo, onNewVo }) => {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const isOpen = (k: string) => open[k] ?? (openAll && k !== "init");
@@ -178,14 +301,21 @@ export const ScopeOfWorksCard: React.FC<{
   const client = s.client_approval;
   return (
     <Paper variant="outlined" sx={{ borderRadius: 2 }} id="scope-of-works">
-      <Box sx={{ px: 2, pt: 2 }}>
-        <Typography variant="h6" fontWeight={700}>
-          Scope of Works
-        </Typography>
-        <Typography variant="caption" color="textSecondary">
-          Initial Scope and every variation, each with its own items, value and approval. Use ⋮ for the actions.
-        </Typography>
-      </Box>
+      <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} sx={{ px: 2, pt: 2 }}>
+        <Box flex={1}>
+          <Typography variant="h6" fontWeight={700}>
+            Scope of Works
+          </Typography>
+          <Typography variant="caption" color="textSecondary">
+            Initial Scope and every variation, each with its own items, value and approval. Use ⋮ for the actions.
+          </Typography>
+        </Box>
+        <Tooltip title="List what the surveyor should check, then send it to the app">
+          <Button variant="contained" startIcon={<IconPlus size={16} />} onClick={onNewVo}>
+            Add Variation
+          </Button>
+        </Tooltip>
+      </Stack>
       <Stack
         direction="row"
         flexWrap="wrap"
@@ -277,36 +407,12 @@ export const ScopeOfWorksCard: React.FC<{
         >
           <AreaTable areas={ini.areas} priced />
         </SowRow>
-        {scope.variations.map((v) => {
-          const st = VO_STATUS[v.status] ?? { label: v.status, color: "default" as const };
-          return (
-            <SowRow
-              key={v.id}
-              accent="#7c3aed"
-              open={isOpen(String(v.id))}
-              onToggle={() => setOpen((o) => ({ ...o, [v.id]: !isOpen(String(v.id)) }))}
-              title={
-                <>
-                  Variation {v.number}{" "}
-                  <Typography component="span" variant="caption" sx={{ px: 0.75, py: 0.1, borderRadius: 1, bgcolor: "#f3e8ff", color: "#7c3aed", fontWeight: 700 }}>
-                    {v.label}
-                  </Typography>
-                </>
-              }
-              sub={`${longDate(v.at)} · ${v.title}`}
-              amount={v.total === null ? <Typography component="span" className="f-14" color="textSecondary">Not priced</Typography> : money(v.total)}
-              chips={<Chip size="small" color={st.color} label={st.label} />}
-              items={v.items}
-            >
-              <Typography className="f-14" color="textSecondary" sx={{ px: 1, py: 1.5 }}>
-                The items of {v.label} show here.
-              </Typography>
-            </SowRow>
-          );
-        })}
+        {scope.variations.map((v) => (
+          <VoRow key={v.id} v={v} open={isOpen(String(v.id))} onToggle={() => setOpen((o) => ({ ...o, [v.id]: !isOpen(String(v.id)) }))} onOpenVo={onOpenVo} />
+        ))}
         {!scope.variations.length && (
           <Typography variant="caption" color="textSecondary">
-            No variations yet. A variation lists what the surveyor should check later; the QS (or Admin) then prices and approves it.
+            No variations yet. <b>Add Variation</b>: list what the surveyor should check and send it; the surveyor checks it in the app, then the QS (or Admin) prices and approves it.
           </Typography>
         )}
       </Stack>

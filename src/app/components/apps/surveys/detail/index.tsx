@@ -16,6 +16,9 @@ import { HistoryTab, InspectionTab, OverviewTab, PropertyDetailTab } from "./tab
 import QsPricing from "./qs-pricing";
 import { DocViewer, DocumentsTab } from "./documents";
 import { ClientApprovalDialog } from "./client-approval";
+import VariationDialog from "./variations/VariationDialog";
+import NewVariation from "./variations/NewVariation";
+import { VoAction } from "./variations/types";
 import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import StatusStepper from "./StatusStepper";
@@ -43,6 +46,8 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
   const [openVariations, setOpenVariations] = useState(false);
   const [doc, setDoc] = useState<{ kind: "report" | "sow"; version: number } | null>(null);
   const [markClient, setMarkClient] = useState(false);
+  const [vo, setVo] = useState<{ id: number; action?: VoAction } | null>(null);
+  const [newVo, setNewVo] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -57,8 +62,12 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
 
   // ?tab=qs (from the list's next step) opens that tab
   useEffect(() => {
-    const want = new URLSearchParams(window.location.search).get("tab");
+    const q = new URLSearchParams(window.location.search);
+    const want = q.get("tab");
     if (want && TABS.some((x) => x.value === want)) setTab(want);
+    // ?vo=ID (the list's "Price VO-00n") opens that variation
+    const voId = Number(q.get("vo"));
+    if (voId > 0) setVo({ id: voId });
   }, []);
 
   const loadOptions = useCallback(async () => {
@@ -217,7 +226,7 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
         </Tabs>
 
         <Box pt={3}>
-          {tab === "overview" && <OverviewTab s={s} ins={ins} onTab={setTab} openVariations={openVariations} onDoc={(kind, version) => setDoc({ kind, version })} onMarkClient={() => setMarkClient(true)} onChanged={load} />}
+          {tab === "overview" && <OverviewTab s={s} ins={ins} onTab={setTab} openVariations={openVariations} onDoc={(kind, version) => setDoc({ kind, version })} onMarkClient={() => setMarkClient(true)} onChanged={load} onOpenVo={(id, action) => setVo({ id, action })} onNewVo={() => setNewVo(true)} />}
           {tab === "pd" && <PropertyDetailTab s={s} aiEnabled={!!options?.ai_enabled} onChanged={load} />}
           {tab === "ins" && <InspectionTab s={s} ins={ins} />}
           {tab === "qs" && manage && <QsPricing surveyId={s.id} ins={ins} onChanged={load} awaitingClient={!!s.client_approval && !s.client_approval.approved} onMarkClient={() => setMarkClient(true)} />}
@@ -227,6 +236,21 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
       </CardContent>
 
       {manage && <DocViewer surveyId={s.id} reference={s.reference} doc={doc} onClose={() => setDoc(null)} />}
+      {manage && vo && <VariationDialog key={`${vo.id}-${vo.action ?? ""}`} surveyId={s.id} voId={vo.id} action={vo.action} surveyors={options?.surveyors ?? []} onClose={() => setVo(null)} onChanged={load} />}
+      {manage && (
+        <NewVariation
+          open={newVo}
+          survey={{ id: s.id, reference: s.reference, title: s.title, surveyor_id: s.surveyor?.id ?? null }}
+          surveyors={options?.surveyors ?? []}
+          onClose={() => setNewVo(false)}
+          onCreated={() => {
+            setNewVo(false);
+            setTab("overview");
+            setOpenVariations(true);
+            load();
+          }}
+        />
+      )}
       {manage && (
         <ClientApprovalDialog
           surveyId={markClient ? s.id : null}

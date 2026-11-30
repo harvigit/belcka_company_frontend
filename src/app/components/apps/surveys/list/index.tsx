@@ -297,6 +297,7 @@ const SurveyList: React.FC = () => {
       router.push(`/apps/surveys/view/${row.id}?tab=qs`);
     } else if (next.kind === "continue_review") router.push(`/apps/surveys/view/${row.id}?tab=qs`);
     else if (next.kind === "client_approval") setClientFor(row.id);
+    else if (next.kind === "price_vo" && next.variation_id) router.push(`/apps/surveys/view/${row.id}?vo=${next.variation_id}`);
     else openSurvey(row.id);
   };
 

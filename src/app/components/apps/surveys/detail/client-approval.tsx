@@ -12,6 +12,7 @@ import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import { apiMessage } from "../settings/nhf-rates/types";
 import { SurveyDetail } from "../list/types";
 import { money } from "./scope";
+import { ApprovalRecord } from "./variations/types";
 
 // The client does not log in: the office records the client's approval (Mark client approved), with the date, who
 // approved, a note and optional proof (the email, a signed order or a photo). Undo removes it.
@@ -24,7 +25,14 @@ const day = (d?: string | null) => (d ? new Date(`${d.slice(0, 10)}T12:00:00`).t
 type Info = { reference: string; sowVersion?: number | null; total?: number | null };
 
 /** "Record client approval" popup. When opened from the list, it loads the survey for the SOW version and value. */
-export const ClientApprovalDialog: React.FC<{ surveyId: number | null; info?: Info; onClose: () => void; onSaved: () => void }> = ({ surveyId, info, onClose, onSaved }) => {
+/** variation: record the approval of an approved variation (VO-00n) instead of the Priced SOW. */
+export const ClientApprovalDialog: React.FC<{
+  surveyId: number | null;
+  info?: Info;
+  variation?: { id: number; label: string; title: string; total: number | null };
+  onClose: () => void;
+  onSaved: () => void;
+}> = ({ surveyId, info, variation, onClose, onSaved }) => {
   const [loaded, setLoaded] = useState<Info | null>(null);
   const [date, setDate] = useState(localToday());
   const [by, setBy] = useState("");
@@ -42,7 +50,7 @@ export const ClientApprovalDialog: React.FC<{ surveyId: number | null; info?: In
     setFile(null);
     setErr({});
     setLoaded(info ?? null);
-    if (!info)
+    if (!info && !variation)
       api
         .get(`surveys/${surveyId}`)
         .then((res) => {
@@ -70,7 +78,8 @@ export const ClientApprovalDialog: React.FC<{ surveyId: number | null; info?: In
       if (by.trim()) fd.append("approved_by_name", by.trim());
       if (note.trim()) fd.append("note", note.trim());
       if (file) fd.append("file", file);
-      const res = await api.post(`surveys/${surveyId}/client-approval`, fd, { headers: { "Content-Type": "multipart/form-data" } });
+      const url = variation ? `surveys/${surveyId}/variations/${variation.id}/client-approval` : `surveys/${surveyId}/client-approval`;
+      const res = await api.post(url, fd, { headers: { "Content-Type": "multipart/form-data" } });
       toast.success(res.data.message);
       onSaved();
     } catch (e) {
@@ -81,9 +90,19 @@ export const ClientApprovalDialog: React.FC<{ surveyId: number | null; info?: In
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Record client approval{x?.reference ? ` · ${x.reference}` : ""}</DialogTitle>
+      <DialogTitle>Record client approval{variation ? ` · ${variation.label}` : x?.reference ? ` · ${x.reference}` : ""}</DialogTitle>
       <DialogContent>
         <Typography color="textSecondary" className="f-14" mb={2}>
+          {variation ? (
+            <>
+              Record that the client approved{" "}
+              <b>
+                {variation.label} · {variation.title}
+              </b>
+              {variation.total !== null ? ` (${money(variation.total)})` : ""}. Use it when the client confirmed by email, phone or a signed order.
+            </>
+          ) : (
+            <>
           Record that the client approved the Priced SOW{x?.sowVersion ? ` v${x.sowVersion}` : ""}
           {x?.reference ? (
             <>
@@ -92,6 +111,8 @@ export const ClientApprovalDialog: React.FC<{ surveyId: number | null; info?: In
             </>
           ) : null}
           {x?.total !== undefined && x?.total !== null ? ` (${money(x.total)})` : ""}. Use it when the client confirmed by email, phone or a signed order.
+            </>
+          )}
         </Typography>
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, sm: 6 }}>
@@ -170,12 +191,19 @@ export const ClientApprovalDialog: React.FC<{ surveyId: number | null; info?: In
   );
 };
 
-/** One line about the client approval (survey details): approved (who, note, proof, Undo) or awaiting (Mark client approved). */
-export const ClientApprovalLine: React.FC<{ s: SurveyDetail; manage: boolean; onMark: () => void; onChanged: () => void }> = ({ s, manage, onMark, onChanged }) => {
+/** One line about a recorded client approval: approved (who, note, proof, Undo) or awaiting (Mark client approved). */
+export const ApprovalLine: React.FC<{
+  approval: ApprovalRecord;
+  manage: boolean;
+  /** e.g. "SRV-2026-0012" or "VO-001", for the Undo question */
+  what: string;
+  undoUrl: string;
+  showSow?: boolean;
+  onMark: () => void;
+  onChanged: () => void;
+}> = ({ approval: ca, manage, what, undoUrl, showSow = true, onMark, onChanged }) => {
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
-  const ca = s.client_approval;
-  if (!ca) return null;
   if (!ca.approved)
     return (
       <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
@@ -190,7 +218,7 @@ export const ClientApprovalLine: React.FC<{ s: SurveyDetail; manage: boolean; on
   const undo = async () => {
     setBusy(true);
     try {
-      const res = await api.delete(`surveys/${s.id}/client-approval`);
+      const res = await api.delete(undoUrl);
       toast.success(res.data.message);
       setAsk(false);
       onChanged();
@@ -207,7 +235,7 @@ export const ClientApprovalLine: React.FC<{ s: SurveyDetail; manage: boolean; on
           {[
             ca.approved_by_name && `by ${ca.approved_by_name}`,
             ca.note && `“${ca.note}”`,
-            ca.document_version && `Priced SOW v${ca.document_version}`,
+            showSow && ca.document_version && `Priced SOW v${ca.document_version}`,
             ca.recorded_by && `recorded by ${ca.recorded_by}`,
           ]
             .filter(Boolean)
@@ -235,10 +263,14 @@ export const ClientApprovalLine: React.FC<{ s: SurveyDetail; manage: boolean; on
         onConfirm={undo}
         message={
           <>
-            Remove the client approval of <b>{s.reference}</b> recorded on {day(ca.approved_on)}? The survey goes back to Awaiting client.
+            Remove the client approval of <b>{what}</b> recorded on {day(ca.approved_on)}? It goes back to Awaiting client.
           </>
         }
       />
     </Box>
   );
 };
+
+/** The survey's (Initial Scope) client approval line in the Overview. */
+export const ClientApprovalLine: React.FC<{ s: SurveyDetail; manage: boolean; onMark: () => void; onChanged: () => void }> = ({ s, manage, onMark, onChanged }) =>
+  s.client_approval ? <ApprovalLine approval={s.client_approval} manage={manage} what={s.reference} undoUrl={`surveys/${s.id}/client-approval`} onMark={onMark} onChanged={onChanged} /> : null;

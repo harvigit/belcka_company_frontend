@@ -9,7 +9,7 @@ import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import { apiMessage } from "../settings/nhf-rates/types";
 import { SurveyDetail } from "../list/types";
-import { DocKind, ReportSnap, SowSnap, docPage, sowCsv } from "./doc-html";
+import { DocKind, ReportSnap, SowSnap, VoSnap, docPage, sowCsv } from "./doc-html";
 import { money } from "./scope";
 
 // Survey page › Documents, the same as the demo: the Photo Survey Report and the Priced SOW of the Initial Scope
@@ -27,7 +27,7 @@ type VoDoc = {
 };
 type DocsData = { status: string; completed: boolean; documents: DocInfo[]; variations: VoDoc[] };
 
-const KIND_SUB: Record<DocKind, string> = { report: "Areas, works and photos · no prices", sow: "Codes, quantities, rates and totals" };
+const KIND_SUB: Record<DocKind, string> = { report: "Areas, works and photos · no prices", sow: "Codes, quantities, rates and totals", vo: "One variation" };
 const VO_STATUS: Record<string, { label: string; color: "default" | "warning" | "secondary" | "success" }> = {
   draft: { label: "Draft", color: "default" },
   surveyor: { label: "With surveyor", color: "warning" },
@@ -38,16 +38,22 @@ const when = (d: string) => new Date(d).toLocaleString("en-GB", { day: "numeric"
 const day = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 // ---------- one document (issued version or preview) ----------
-type Viewed = { kind: DocKind; name: string; version: number; issued_at: string | null; superseded: boolean; since?: number | null; snapshot: ReportSnap | SowSnap };
+type Viewed = { kind: DocKind; name: string; version: number; issued_at: string | null; superseded: boolean; since?: number | null; snapshot: ReportSnap | SowSnap | VoSnap };
 
-export const DocViewer: React.FC<{ surveyId: number; reference: string; doc: { kind: DocKind; version: number } | null; onClose: () => void }> = ({ surveyId, reference, doc, onClose }) => {
+/** doc.variationId: a variation document (VO-00n); version 0 = preview of the current data. */
+export const DocViewer: React.FC<{ surveyId: number; reference: string; doc: { kind: DocKind; version: number; variationId?: number } | null; onClose: () => void }> = ({
+  surveyId,
+  reference,
+  doc,
+  onClose,
+}) => {
   const [d, setD] = useState<Viewed | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     setD(null);
     if (!doc) return;
     api
-      .get(`surveys/${surveyId}/documents/${doc.kind}?version=${doc.version}`)
+      .get(doc.variationId ? `surveys/${surveyId}/variations/${doc.variationId}/document?version=${doc.version}` : `surveys/${surveyId}/documents/${doc.kind}?version=${doc.version}`)
       .then((res) => setD(res.data.data))
       .catch((e) => {
         toast.error(apiMessage(e, "Could not load the document."));
@@ -72,7 +78,7 @@ export const DocViewer: React.FC<{ surveyId: number; reference: string; doc: { k
       <DialogTitle>
         <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
           <span>
-            {d?.name ?? (doc.kind === "sow" ? "Priced SOW" : "Photo Survey Report")} · {reference}
+            {d?.name ?? (doc.kind === "sow" ? "Priced SOW" : doc.kind === "vo" ? "Variation document" : "Photo Survey Report")} · {reference}
             {doc.version ? ` · v${doc.version}` : " · preview"}
           </span>
           {d && (d.version ? <Chip size="small" color={d.superseded ? "default" : "success"} label={d.superseded ? "Superseded" : "Issued · locked"} /> : <Chip size="small" color="warning" variant="outlined" label="Not issued" />)}
@@ -176,7 +182,7 @@ const DocBox: React.FC<{ info: DocInfo; completed: boolean; onView: (version: nu
 export const DocumentsTab: React.FC<{ s: SurveyDetail; onChanged: () => void }> = ({ s, onChanged }) => {
   const [d, setD] = useState<DocsData | null>(null);
   const [failed, setFailed] = useState(false);
-  const [view, setView] = useState<{ kind: DocKind; version: number } | null>(null);
+  const [view, setView] = useState<{ kind: DocKind; version: number; variationId?: number } | null>(null);
   const [issue, setIssue] = useState<DocInfo | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -292,6 +298,9 @@ export const DocumentsTab: React.FC<{ s: SurveyDetail; onChanged: () => void }> 
                             : "Issued when this variation is approved"}
                       </Typography>
                     </Box>
+                    <Button size="small" variant="outlined" color="inherit" startIcon={<IconEye size={14} />} onClick={() => setView({ kind: "vo", version: v.last?.version ?? 0, variationId: v.id })}>
+                      {v.last ? `View v${v.last.version}` : "Preview"}
+                    </Button>
                   </Stack>
                 );
               })}

@@ -41,6 +41,7 @@ import {
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import { ScopeOfWorksCard } from "./scope";
 import { ClientApprovalLine } from "./client-approval";
+import { VoAction } from "./variations/types";
 import { WARN_TEXT } from "@/app/components/apps/surveys/shared/colors";
 
 const qtyText = (qty: number | null, unit: string | null) => (qty === null ? "–" : `${qty.toLocaleString("en-GB")} ${uomLabel(unit)}`);
@@ -85,7 +86,9 @@ export const OverviewTab: React.FC<{
   onDoc: (kind: "report" | "sow", version: number) => void;
   onMarkClient: () => void;
   onChanged: () => void;
-}> = ({ s, ins, onTab, openVariations, onDoc, onMarkClient, onChanged }) => {
+  onOpenVo: (id: number, action?: VoAction) => void;
+  onNewVo: () => void;
+}> = ({ s, ins, onTab, openVariations, onDoc, onMarkClient, onChanged, onOpenVo, onNewVo }) => {
   const workCols: Column<InsWork & { id: number }>[] = [
     { header: "Area / element", render: (w) => <Where room={w.room} path={w.path} element={w.element} /> },
     {
@@ -254,7 +257,7 @@ export const OverviewTab: React.FC<{
         </Grid>
       </Grid>
 
-      {s.scope && <ScopeOfWorksCard s={s} scope={s.scope} openAll={openVariations} onTab={onTab} onDoc={onDoc} />}
+      {s.scope && <ScopeOfWorksCard s={s} scope={s.scope} openAll={openVariations} onTab={onTab} onDoc={onDoc} onOpenVo={onOpenVo} onNewVo={onNewVo} />}
 
       <Section title="Works to cost" subtitle="Everything the surveyor marked as Work needed. The QS prices these.">
         <RecordTable

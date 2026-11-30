@@ -2,7 +2,7 @@
 // Photo Survey Report (cover, summary, a page per area with a card per element) and Priced SOW (codes, rates, totals).
 // The data is the snapshot saved when the version was issued, or the current data for a preview.
 
-export type DocKind = "report" | "sow";
+export type DocKind = "report" | "sow" | "vo";
 export type DocMeta = { version: number; issued_at: string | null; superseded: boolean };
 
 type Work = { name: string; qty: number | null; uom: string; note: string };
@@ -18,7 +18,8 @@ const esc = (v: unknown) =>
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
-const money = (n?: number | null) => (n === null || n === undefined ? "–" : "£" + Number(n).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const money = (n?: number | null) =>
+  n === null || n === undefined ? "–" : (n < 0 ? "−£" : "£") + Math.abs(Number(n)).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const longDate = (d: string | null) => {
   const t = d ? new Date(`${d.slice(0, 10)}T12:00:00`) : null;
@@ -53,6 +54,10 @@ body{font-family:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI"
 .doc-tot{margin:12px 0 0 auto;width:280px}
 .doc-tot div{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #eef1f6}
 .doc-tot .g{border-top:2px solid #1e3a8a;font-size:14px;font-weight:800}
+.doc-tot.wide{width:380px}
+.doc-h{font-size:14px;margin:20px 0 6px;color:#1e3a8a}
+.doc-om td{color:#b42318}
+.doc-p{font-size:11.5px;color:#6b7280;margin:2px 0 8px}
 .rp{display:flex;flex-direction:column;gap:18px;padding:18px}
 .rp-page{background:#fff;color:#0f1d33;width:100%;max-width:820px;margin:0 auto;min-height:1160px;padding:46px 46px 78px;position:relative;box-shadow:0 4px 18px rgba(15,29,68,.12);font-size:13px;line-height:1.4}
 .rp-co{font-weight:800;font-size:17px;letter-spacing:-.01em}
@@ -215,10 +220,92 @@ function sowBody(x: SowSnap, meta: DocMeta) {
     <p class="doc-s" style="margin-top:14px">Rates include the ${esc(x.uplift)}% project uplift. Each line amount is rounded to 2 decimals.</p></div>`;
 }
 
+// ---------- Variation document: summary, Initial Scope and every approved variation (plus this one) ----------
+type VoLine = { code: string; omit: boolean; name: string; where: string; extra: string; qty: number | null; uom: string; rate: number | null; amount: number | null };
+export type VoSnap = {
+  company: string;
+  ref: string;
+  title: string;
+  address: string;
+  project: string;
+  uplift: number;
+  current: { label: string; status: string; approved: boolean };
+  initial: { total: number; sow_version: number | null; lines: { room: string; code: string; name: string; qty: number | null; uom: string; amount: number | null }[] };
+  summary: { label: string; title: string; status: string; amount: number }[];
+  current_total: number;
+  proposed: number | null;
+  sections: {
+    label: string;
+    title: string;
+    status: string;
+    date: string;
+    target: string | null;
+    surveyor: string;
+    description: string;
+    rooms: { room: string; items: VoLine[] }[];
+    no_works: string[];
+    add: number;
+    om: number;
+    total: number;
+    files?: string[];
+  }[];
+};
+
+function voBody(x: VoSnap, meta: DocMeta) {
+  const stamp = meta.version
+    ? `<div class="doc-stamp ${meta.superseded ? "old" : ""}">${esc(stampText(meta))}</div>`
+    : `<div class="doc-stamp ${x.current.approved ? "" : "draft"}">${esc(`${x.current.label} · ${x.current.status}`)} · not issued</div>`;
+  const rooms = [...new Set(x.initial.lines.map((l) => l.room))];
+  const letter = (i: number) => String.fromCharCode(66 + i);
+  return `<div class="doc-a4"><div class="doc-top"><div><div class="doc-brand">${esc(x.company || "Belcka")}</div><h2>Scope of Works · Variations</h2></div>${stamp}</div>
+    <div class="doc-meta"><div><small>Reference</small><b>${esc(x.ref)}</b></div><div><small>Property</small><b>${esc(x.address || "–")}</b></div><div><small>Project</small><b>${esc(x.project || "–")}</b></div><div><small>Survey</small><b>${esc(x.title)}</b></div><div><small>Uplift</small><b>${esc(x.uplift)}%</b></div></div>
+    <h3 class="doc-h">Summary</h3><table class="doc-t"><thead><tr><th>Part</th><th>Status</th><th class="r">Amount</th></tr></thead><tbody>
+      <tr><td><b>Initial Scope</b>${x.initial.sow_version ? ` · Priced SOW v${x.initial.sow_version}` : ""}</td><td>Approved</td><td class="r">${money(x.initial.total)}</td></tr>
+      ${x.summary.map((v) => `<tr><td><b>${esc(v.label)}</b> · ${esc(v.title)}</td><td>${esc(v.status)}</td><td class="r">${money(v.amount)}</td></tr>`).join("")}</tbody></table>
+    <div class="doc-tot wide"><div><span>Current total (Initial + approved variations)</span><b>${money(x.current_total)}</b></div>${x.proposed !== null ? `<div class="g"><span>Proposed revised total with ${esc(x.current.label)}</span><b>${money(x.proposed)}</b></div>` : ""}</div>
+    <h3 class="doc-h">A · Initial Scope</h3><table class="doc-t"><thead><tr><th>Code</th><th>Description</th><th class="r">Qty</th><th>UOM</th><th class="r">Amount</th></tr></thead><tbody>
+      ${
+        rooms
+          .map(
+            (r) =>
+              `<tr class="doc-room"><td colspan="5">${esc(r)}</td></tr>${x.initial.lines
+                .filter((l) => l.room === r)
+                .map((l) => `<tr><td>${esc(l.code || "–")}</td><td>${esc(l.name)}</td><td class="r">${esc(l.qty ?? "–")}</td><td>${esc(l.uom)}</td><td class="r">${money(l.amount)}</td></tr>`)
+                .join("")}`,
+          )
+          .join("") || '<tr><td colspan="5">The Priced SOW is not issued yet.</td></tr>'
+      }</tbody></table>
+    ${x.sections
+      .map(
+        (v, i) => `<h3 class="doc-h">${letter(i)} · ${esc(v.label)} · ${esc(v.title)}</h3>
+      <p class="doc-p">${esc(shortDate(v.date))} · ${esc(v.status)}${v.target ? ` · target ${esc(shortDate(v.target))}` : ""}${v.surveyor ? ` · checked by ${esc(v.surveyor)}` : ""}${v.description ? ` · ${esc(v.description)}` : ""}</p>
+      <table class="doc-t"><thead><tr><th>Code</th><th>Description</th><th class="r">Qty</th><th>UOM</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>
+        ${
+          v.rooms
+            .map(
+              (g) =>
+                `<tr class="doc-room"><td colspan="6">${esc(g.room)}</td></tr>${g.items
+                  .map(
+                    (it) =>
+                      `<tr class="${it.omit ? "doc-om" : ""}"><td>${esc(it.code || "–")}</td><td>${it.omit ? "<b>Omit:</b> " : ""}${esc(it.name)}<div class="doc-s">${esc(it.where)}${it.extra ? ` · ${esc(it.extra)}` : ""}</div></td><td class="r">${it.omit ? "−" : ""}${esc(it.qty ?? "–")}</td><td>${esc(it.uom)}</td><td class="r">${money(it.rate)}</td><td class="r">${money(it.amount)}</td></tr>`,
+                  )
+                  .join("")}`,
+            )
+            .join("") || '<tr><td colspan="6">No priced items yet.</td></tr>'
+        }</tbody></table>
+      ${v.no_works.length ? `<p class="doc-s" style="margin-top:6px">Checked with no works: ${esc(v.no_works.join(", "))}.</p>` : ""}
+      <div class="doc-tot"><div><span>Added</span><b>${money(v.add)}</b></div><div><span>Omitted</span><b>${money(-v.om)}</b></div><div class="g"><span>${esc(v.label)} total</span><b>${money(v.total)}</b></div></div>
+      ${v.files?.length ? `<p class="doc-s" style="margin-top:6px">Attached: ${esc(v.files.join(", "))}</p>` : ""}`,
+      )
+      .join("")}
+    <p class="doc-s" style="margin-top:16px">Rates include the ${esc(x.uplift)}% project uplift. The Initial Scope is never changed; reductions are shown as negative lines in a variation.</p></div>`;
+}
+
 /** The whole printable page of a document. */
-export function docPage(kind: DocKind, snap: ReportSnap | SowSnap, meta: DocMeta) {
-  const title = `${snap.ref} · ${kind === "sow" ? "Priced SOW" : "Photo Survey Report"}${meta.version ? ` v${meta.version}` : " (preview)"}`;
-  return page(title, kind === "sow" ? sowBody(snap as SowSnap, meta) : reportBody(snap as ReportSnap, meta));
+export function docPage(kind: DocKind, snap: ReportSnap | SowSnap | VoSnap, meta: DocMeta) {
+  const name = kind === "sow" ? "Priced SOW" : kind === "vo" ? `${(snap as VoSnap).current.label} document` : "Photo Survey Report";
+  const title = `${snap.ref} · ${name}${meta.version ? ` v${meta.version}` : " (preview)"}`;
+  return page(title, kind === "sow" ? sowBody(snap as SowSnap, meta) : kind === "vo" ? voBody(snap as VoSnap, meta) : reportBody(snap as ReportSnap, meta));
 }
 
 /** Priced SOW as CSV (opens in Excel). */
