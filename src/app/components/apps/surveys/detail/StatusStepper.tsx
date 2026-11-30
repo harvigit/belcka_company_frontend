@@ -15,7 +15,7 @@ const when = (d?: string | null) =>
 /** Survey progress: done steps (green tick + date), the current step (highlighted) and the steps still to come. */
 const StatusStepper: React.FC<{ survey: SurveyDetail }> = ({ survey: s }) => {
   const theme = useTheme();
-  const at = Math.max(0, ORDER.indexOf(s.status === "frozen" ? "completed" : s.status));
+  const at = Math.max(0, ORDER.indexOf(s.status));
   const rework = !!s.rework_notes && s.status === "in_progress";
   const dates: Partial<Record<SurveyStatus, string | null | undefined>> = {
     draft: s.created_at,
@@ -28,7 +28,7 @@ const StatusStepper: React.FC<{ survey: SurveyDetail }> = ({ survey: s }) => {
   const grey = theme.palette.grey[300];
   const green = theme.palette.success.main;
   const blue = theme.palette.primary.main;
-  const finished = s.status === "completed" || s.status === "frozen";
+  const finished = s.status === "completed";
 
   return (
     <Box sx={{ border: 1, borderColor: "divider", borderRadius: 2, px: 1, py: 1.75, overflowX: "auto" }}>

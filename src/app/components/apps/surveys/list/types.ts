@@ -1,6 +1,6 @@
 // Surveys (web): shared types and helpers.
 
-export type SurveyStatus = "draft" | "assigned" | "in_progress" | "submitted" | "qs_review" | "completed" | "frozen";
+export type SurveyStatus = "draft" | "assigned" | "in_progress" | "submitted" | "qs_review" | "completed";
 
 export type SurveyRow = {
   id: number;
@@ -13,6 +13,10 @@ export type SurveyRow = {
   template_name: string | null;
   status: SurveyStatus;
   status_label: string;
+  /** short lines under the status: what needs doing (todo, orange) or done (ok, green) */
+  sub: { kind: "todo" | "ok"; text: string }[];
+  /** the office's next step for this survey (first item of the ⋮ menu) */
+  next_step: { kind: "start_review" | "continue_review" | "price_vo" | "client_approval"; label: string; variation_id?: number } | null;
   editable: boolean;
   has_property_detail: boolean;
   pd_shared: boolean;
@@ -88,7 +92,6 @@ export const STATUS_META: Record<SurveyStatus, { label: string; color: ChipColor
   submitted: { label: "Submitted", color: "secondary", hint: "Sent to the QS" },
   qs_review: { label: "QS Review", color: "secondary", hint: "QS is pricing" },
   completed: { label: "Completed", color: "success", hint: "Approved and finished" },
-  frozen: { label: "Frozen", color: "default", hint: "Locked" },
 };
 
 export const fileSize = (b?: number | null) =>

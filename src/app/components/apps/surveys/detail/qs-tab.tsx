@@ -26,7 +26,7 @@ const QsPricingTab: React.FC<{ surveyId: number }> = ({ surveyId }) => {
   if (failed) return <Typography color="textSecondary">Could not load the QS pricing.</Typography>;
   if (!d) return <LinearProgress />;
   const s = d.survey;
-  const started = ["qs_review", "completed", "frozen"].includes(s.status) || d.totals.approved + d.totals.excluded > 0;
+  const started = ["qs_review", "completed"].includes(s.status) || d.totals.approved + d.totals.excluded > 0;
   if (!started)
     return (
       <Paper variant="outlined" sx={{ p: 4, borderRadius: 2, borderStyle: "dashed", textAlign: "center" }}>
