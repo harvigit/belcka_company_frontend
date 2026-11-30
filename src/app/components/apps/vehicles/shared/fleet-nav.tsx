@@ -86,15 +86,15 @@ const FleetNav: React.FC<{data: FleetNavData}> = ({data}) => {
             // Same look as the project detail tabs: icon on top, label below.
             sx={{
                 px: 2,
-                minHeight: {xs: 60, md: 72},
+                minHeight: {xs: 56, md: 64},
                 '& .MuiTabs-flexContainer': {gap: {xs: 0, md: 0.5}},
                 '& .MuiTabs-indicator': {height: 3, bgcolor: 'primary.main'},
                 '& .MuiTab-root': {
-                    minHeight: {xs: 60, md: 72},
-                    minWidth: {xs: 80, sm: 96},
+                    minHeight: {xs: 56, md: 64},
+                    minWidth: {xs: 72, sm: 88},
                     px: {xs: 1, sm: 1.5},
                     textTransform: 'none',
-                    fontSize: {xs: 12, sm: 14},
+                    fontSize: {xs: 12, sm: 13},
                     fontWeight: 500,
                     color: 'text.secondary',
                     '&.Mui-selected': {color: 'primary.main', fontWeight: 700},
@@ -123,7 +123,7 @@ const FleetNav: React.FC<{data: FleetNavData}> = ({data}) => {
                                 max={99}
                                 sx={{'& .MuiBadge-badge': {fontSize: 10, height: 16, minWidth: 16, px: 0.5}}}
                             >
-                                <Icon size={22} />
+                                <Icon size={20} />
                             </Badge>
                         }
                         iconPosition="top"
