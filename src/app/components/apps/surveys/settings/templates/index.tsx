@@ -7,16 +7,15 @@ import {
   Divider,
   Grid,
   IconButton,
-  InputAdornment,
   Stack,
-  TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
 import { createColumnHelper } from "@tanstack/react-table";
-import { IconEdit, IconEye, IconFileImport, IconPlus, IconSearch, IconTrash } from "@tabler/icons-react";
+import { IconEdit, IconEye, IconFileImport, IconPlus, IconTrash } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
+import SearchField from "@/app/components/apps/surveys/shared/SearchField";
 import { useServerTable } from "@/hooks/useServerTable";
 import TablePaginationFooter from "@/app/components/common/TablePaginationFooter";
 import InventoryTable from "@/app/components/apps/inventory-new/shared/InventoryTable";
@@ -152,13 +151,7 @@ const Templates: React.FC = () => {
     <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
       <Stack mx={2} mb={2} justifyContent="space-between" direction={{ xs: "column", sm: "row" }} spacing={{ xs: 1, sm: 2 }}>
         <Grid display="flex" gap={1} alignItems="center">
-          <TextField
-            size="small"
-            placeholder="Search..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            slotProps={{ input: { endAdornment: <InputAdornment position="end"><IconSearch size={16} /></InputAdornment> } }}
-          />
+          <SearchField placeholder="Search templates..." value={searchTerm} onChange={setSearchTerm} sx={{ minWidth: { sm: 280 } }} />
         </Grid>
         <Stack direction="row" alignItems="center" justifyContent="end" gap={1}>
           <Button variant="outlined" startIcon={<IconFileImport width={18} />} onClick={() => setImportOpen(true)}>

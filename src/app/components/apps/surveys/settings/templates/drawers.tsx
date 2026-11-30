@@ -8,7 +8,6 @@ import {
   Grid,
   IconButton,
   InputAdornment,
-  MenuItem,
   Stack,
   ToggleButton,
   ToggleButtonGroup,
@@ -19,6 +18,8 @@ import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
 import { IconCheck, IconListSearch, IconPencil, IconSearch, IconX } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
+import { uomOptions } from "@/app/components/apps/surveys/shared/units";
+import { SearchSelect } from "@/app/components/apps/surveys/shared/SearchSelect";
 import CustomTextField from "@/app/components/forms/theme-elements/CustomTextField";
 import FormDrawer from "@/app/components/apps/inventory-new/shared/FormDrawer";
 import FormField from "@/app/components/apps/inventory-new/shared/FormField";
@@ -87,7 +88,7 @@ export const NameDrawer: React.FC<{
 
 // ---------- add / edit an element ----------
 type Mode = "nhf" | "custom";
-const emptyForm = { name: "", uom: "", default_qty: "", vo_main: "Main" as "Main" | "VO", comment: "", description: "", code: "", rate: "", addTo: "" };
+const emptyForm = { name: "", uom: "", default_qty: "", comment: "", description: "", code: "", rate: "", addTo: "" };
 
 export const ElementDrawer: React.FC<{
   open: boolean;
@@ -145,7 +146,6 @@ export const ElementDrawer: React.FC<{
         name: element.name,
         uom: element.uom ?? defaultUnit(),
         default_qty: element.default_qty === null ? "" : String(element.default_qty),
-        vo_main: element.vo_main,
         comment: element.comment ?? "",
         description: found ? "" : element.description ?? "",
         code: found ? "" : element.code ?? "",
@@ -199,7 +199,7 @@ export const ElementDrawer: React.FC<{
   const skipped = template.skipped.filter((s) => skAll || s.room_name === room?.name);
   const applySkipped = async (s: TplSkipped) => {
     setSkId(s.id);
-    setF((x) => ({ ...x, name: s.name, uom: s.uom ?? defaultUnit(), default_qty: "", vo_main: s.vo_main, comment: s.comment ?? "" }));
+    setF((x) => ({ ...x, name: s.name, uom: s.uom ?? defaultUnit(), default_qty: "", comment: s.comment ?? "" }));
     if (s.in_nhf && s.code) {
       setMode("nhf");
       try {
@@ -261,7 +261,6 @@ export const ElementDrawer: React.FC<{
         uom: mode === "nhf" ? picked?.uom ?? f.uom : f.uom,
         // no qty on the form: a new element starts at 0, an edit keeps the qty it has (e.g. from an Excel import)
         default_qty: f.default_qty === "" ? 0 : Number(f.default_qty),
-        vo_main: f.vo_main,
         comment: f.comment.trim() || undefined,
         description: mode === "custom" ? f.description.trim() || undefined : undefined,
         custom_rate: mode === "custom" && !f.addTo && f.rate !== "" ? Number(f.rate) : undefined,
@@ -350,11 +349,7 @@ export const ElementDrawer: React.FC<{
 
       {places.length > 1 && (
         <FormField label="Add to">
-          <CustomTextField select fullWidth size="small" value={place ?? ""} onChange={(e: any) => setPlace(Number(e.target.value))}>
-            {places.map((p) => (
-              <MenuItem key={p.id} value={p.id}>{p.label}</MenuItem>
-            ))}
-          </CustomTextField>
+          <SearchSelect clearable={false} options={places.map((p) => ({ value: p.id, label: p.label }))} value={place} onChange={(v) => v !== null && setPlace(v)} />
         </FormField>
       )}
 
@@ -384,12 +379,7 @@ export const ElementDrawer: React.FC<{
           <>
             {sheets.length > 1 && (
               <FormField label="Search in NHF sheet" hint="If a code is in two sheets, the one with the later effective date gives the rate.">
-                <CustomTextField select fullWidth size="small" value={sheetFilter} onChange={(e: any) => setSheetFilter(e.target.value)} SelectProps={{ displayEmpty: true }}>
-                  <MenuItem value="">All sheets</MenuItem>
-                  {sheets.map((s) => (
-                    <MenuItem key={s.id} value={String(s.id)}>{s.name}</MenuItem>
-                  ))}
-                </CustomTextField>
+                <SearchSelect placeholder="All sheets" options={sheets.map((s) => ({ value: String(s.id), label: s.name }))} value={sheetFilter} onChange={(v) => setSheetFilter(v ?? "")} />
               </FormField>
             )}
             <FormField label="Search NHF codes *">
@@ -447,12 +437,7 @@ export const ElementDrawer: React.FC<{
               label="Add this code to NHF sheet"
               hint={f.addTo ? "The code is added with its rate, so every template and the QS can use it." : "The rate is kept on this element only. The QS sets the price later."}
             >
-              <CustomTextField select fullWidth size="small" value={f.addTo} onChange={(e: any) => set("addTo", e.target.value)} SelectProps={{ displayEmpty: true }}>
-                <MenuItem value="">No, this template only</MenuItem>
-                {sheets.map((s) => (
-                  <MenuItem key={s.id} value={String(s.id)}>{s.name}</MenuItem>
-                ))}
-              </CustomTextField>
+              <SearchSelect placeholder="No, this template only" options={sheets.map((s) => ({ value: String(s.id), label: s.name }))} value={f.addTo} onChange={(v) => set("addTo", v ?? "")} />
             </FormField>
           )}
           <Grid container spacing={2}>
@@ -461,20 +446,8 @@ export const ElementDrawer: React.FC<{
                 {mode === "nhf" ? (
                   <CustomTextField fullWidth size="small" value={uomLabel(picked?.uom ?? f.uom)} slotProps={{ input: { readOnly: true } }} sx={{ "& .MuiInputBase-root": { bgcolor: "#f4f6f8" } }} />
                 ) : (
-                  <CustomTextField select fullWidth size="small" value={f.uom} onChange={(e: any) => set("uom", e.target.value)}>
-                    {[...new Set([...units.codes, f.uom].filter(Boolean) as string[])].map((u) => (
-                      <MenuItem key={u} value={u}>{units.codes.includes(u) ? uomLabel(u) : `${u} · not in the list`}</MenuItem>
-                    ))}
-                  </CustomTextField>
+                  <SearchSelect clearable={false} options={uomOptions(units.codes, f.uom)} value={f.uom} onChange={(v) => v && set("uom", v)} />
                 )}
-              </FormField>
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <FormField label="Main or variation">
-                <ToggleButtonGroup exclusive size="small" fullWidth value={f.vo_main} onChange={(_, v) => v && set("vo_main", v)} sx={toggleSx}>
-                  <ToggleButton value="Main">Main</ToggleButton>
-                  <ToggleButton value="VO">VO (variation)</ToggleButton>
-                </ToggleButtonGroup>
               </FormField>
             </Grid>
           </Grid>
@@ -542,11 +515,12 @@ export const AddToNhfDrawer: React.FC<{
             <CustomTextField fullWidth size="small" value={element?.code ?? ""} disabled />
           </FormField>
           <FormField label="Add to sheet">
-            <CustomTextField select fullWidth size="small" value={sheet} onChange={(e: any) => setSheet(e.target.value)}>
-              {sheets.map((s) => (
-                <MenuItem key={s.id} value={String(s.id)}>{s.name}{newest?.id === s.id && sheets.length > 1 ? " (newest)" : ""}</MenuItem>
-              ))}
-            </CustomTextField>
+            <SearchSelect
+              clearable={false}
+              options={sheets.map((s) => ({ value: String(s.id), label: `${s.name}${newest?.id === s.id && sheets.length > 1 ? " (newest)" : ""}` }))}
+              value={sheet}
+              onChange={(v) => v && setSheet(v)}
+            />
           </FormField>
           <FormField label="Description *">
             <CustomTextField fullWidth size="small" value={name} onChange={(e: any) => setName(e.target.value)} error={!!err.name} helperText={err.name || undefined} />
@@ -554,11 +528,7 @@ export const AddToNhfDrawer: React.FC<{
           <Grid container spacing={2}>
             <Grid size={{ xs: 6 }}>
               <FormField label="UOM">
-                <CustomTextField select fullWidth size="small" value={uom} onChange={(e: any) => setUom(e.target.value)}>
-                  {[...new Set([...units.codes, uom])].map((u) => (
-                    <MenuItem key={u} value={u}>{units.codes.includes(u) ? uomLabel(u) : `${u} · not in the list`}</MenuItem>
-                  ))}
-                </CustomTextField>
+                <SearchSelect clearable={false} options={uomOptions(units.codes, uom)} value={uom} onChange={(v) => v && setUom(v)} />
               </FormField>
             </Grid>
             <Grid size={{ xs: 6 }}>

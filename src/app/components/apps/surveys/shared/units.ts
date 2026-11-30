@@ -77,3 +77,10 @@ export function useUnits() {
   const units = current();
   return { units, codes: units.map((u) => u.code), def: (units.find((u) => u.is_default) ?? units[0])?.code ?? "it", label: unitLabel, fromText: unitFromText };
 }
+
+/** Options for a UOM dropdown: the managed units, plus the current value when it is not in the list. */
+export const uomOptions = (codes: string[], current?: string | null) =>
+  [...new Set([...codes, current].filter(Boolean) as string[])].map((u) => ({
+    value: u,
+    label: codes.includes(u) ? unitLabel(u) : `${u} · not in the list`,
+  }));

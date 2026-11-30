@@ -9,7 +9,6 @@ import {
   Divider,
   FormControlLabel,
   IconButton,
-  InputAdornment,
   Stack,
   Switch,
   Table,
@@ -17,13 +16,13 @@ import {
   TableCell,
   TableHead,
   TableRow,
-  TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
-import { IconEdit, IconPlus, IconSearch, IconTrash } from "@tabler/icons-react";
+import { IconEdit, IconPlus, IconTrash } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
+import SearchField from "@/app/components/apps/surveys/shared/SearchField";
 import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
 import ConfirmDialog from "@/app/components/apps/inventory-new/shared/ConfirmDialog";
 import FormDrawer from "@/app/components/apps/inventory-new/shared/FormDrawer";
@@ -119,14 +118,7 @@ const Units: React.FC = () => {
   return (
     <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <Stack mx={2} mb={2} direction={{ xs: "column", sm: "row" }} justifyContent="space-between" gap={1}>
-        <TextField
-          size="small"
-          placeholder="Search units..."
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          sx={{ minWidth: { sm: 280 } }}
-          slotProps={{ input: { endAdornment: <InputAdornment position="end"><IconSearch size={16} /></InputAdornment> } }}
-        />
+        <SearchField placeholder="Search units..." value={q} onChange={setQ} sx={{ minWidth: { sm: 280 } }} />
         <Button variant="contained" startIcon={<IconPlus width={18} />} onClick={() => open("new")}>Add unit</Button>
       </Stack>
       <Alert severity="info" sx={{ mx: 2, mb: 2 }}>

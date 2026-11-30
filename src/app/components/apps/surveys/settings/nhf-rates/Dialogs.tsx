@@ -10,7 +10,6 @@ import {
   DialogContent,
   DialogTitle,
   Grid,
-  MenuItem,
   Table,
   TableBody,
   TableCell,
@@ -22,10 +21,12 @@ import {
 import { IconRestore } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
+import { uomOptions } from "@/app/components/apps/surveys/shared/units";
+import { SearchSelect } from "@/app/components/apps/surveys/shared/SearchSelect";
 import CustomTextField from "@/app/components/forms/theme-elements/CustomTextField";
 import FormDrawer from "@/app/components/apps/inventory-new/shared/FormDrawer";
 import FormField from "@/app/components/apps/inventory-new/shared/FormField";
-import { NhfCode, NhfSheet, NhfVersion, apiMessage, shortDate, uomLabel } from "./types";
+import { NhfCode, NhfSheet, NhfVersion, apiMessage, shortDate } from "./types";
 import { defaultUnit, useUnits } from "@/app/components/apps/surveys/shared/units";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 
@@ -122,11 +123,7 @@ export const CodeDrawer: React.FC<{
       <Grid container spacing={2}>
         <Grid size={{ xs: 6 }}>
           <FormField label="UOM">
-            <CustomTextField select fullWidth size="small" value={f.uom} onChange={(e: any) => set("uom", e.target.value)}>
-              {[...new Set([...codes, f.uom].filter(Boolean))].map((u) => (
-                <MenuItem key={u} value={u}>{codes.includes(u) ? uomLabel(u) : `${u} · not in the list`}</MenuItem>
-              ))}
-            </CustomTextField>
+            <SearchSelect clearable={false} options={uomOptions(codes, f.uom)} value={f.uom} onChange={(v) => v && set("uom", v)} />
           </FormField>
         </Grid>
         <Grid size={{ xs: 6 }}>{input("rate", "Base rate (£)", { required: true, ph: "0.00", hint: "No uplift: it is added per project" })}</Grid>

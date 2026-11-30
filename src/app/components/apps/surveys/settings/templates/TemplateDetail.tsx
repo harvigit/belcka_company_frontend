@@ -4,23 +4,21 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import {
   Box,
   Button,
-  ButtonGroup,
   Checkbox,
   CircularProgress,
   Collapse,
   Divider,
   IconButton,
-  InputAdornment,
   ListItemIcon,
   Menu,
   MenuItem,
   Paper,
   Stack,
-  TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
 import {
+  IconAlertTriangle,
   IconArrowBackUp,
   IconArrowLeft,
   IconArrowsMove,
@@ -36,6 +34,7 @@ import {
   IconFolder,
   IconFolderPlus,
   IconHistory,
+  IconListDetails,
   IconPlus,
   IconSearch,
   IconTrash,
@@ -44,6 +43,7 @@ import {
 import Image from "next/image";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
+import SearchField from "@/app/components/apps/surveys/shared/SearchField";
 import ConfirmDialog from "@/app/components/apps/inventory-new/shared/ConfirmDialog";
 import { NhfSheet, apiMessage, money, uomLabel } from "../nhf-rates/types";
 import { AddToNhfDrawer, ElementDrawer, NameDrawer } from "./drawers";
@@ -137,7 +137,6 @@ const ElementRow: React.FC<{ e: TplElement; depth: number }> = ({ e, depth }) =>
           <Typography variant="caption" color="textSecondary" noWrap display="block">{e.description}</Typography>
         )}
       </Box>
-      {e.vo_main === "VO" && <Chip size="small" color="warning" variant="outlined" label="VO" />}
       <Box sx={{ width: 110, textAlign: "left" }}>
         {e.code ? <Chip size="small" variant="outlined" label={e.code} /> : <Typography variant="caption" color="textSecondary">Custom</Typography>}
       </Box>
@@ -193,6 +192,14 @@ const GroupBlock: React.FC<{ g: TplNode; depth: number }> = ({ g, depth }) => {
 };
 
 // One template: areas on the left, the selected area's groups and elements on the right.
+// small heading inside an area: "Elements directly in …" and "Groups"
+const SubHead: React.FC<{ icon: React.ReactNode; label: string }> = ({ icon, label }) => (
+  <Stack direction="row" alignItems="center" gap={0.75} sx={{ px: 2, py: 0.75, bgcolor: "#f8fafc", borderBottom: 1, borderColor: "divider", color: "text.secondary" }}>
+    {icon}
+    <Typography variant="caption" fontWeight={600}>{label}</Typography>
+  </Stack>
+);
+
 const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBack }) => {
   const [t, setT] = useState<Detail | null>(null);
   const [sheets, setSheets] = useState<NhfSheet[]>([]);
@@ -206,6 +213,7 @@ const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
   const [del, setDel] = useState<DelDlg>(null);
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState<{ anchor: HTMLElement; node: TplNode } | null>(null);
+  const [nhfAnchor, setNhfAnchor] = useState<HTMLElement | null>(null);
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [clip, setClip] = useState<Clip | null>(null);
   const [moveDlg, setMoveDlg] = useState<{ elements: number[]; nodes: number[]; label: string } | null>(null);
@@ -237,6 +245,26 @@ const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
     [t],
   );
   const roomSkipped = t && room ? t.skipped.filter((s) => s.room_name === room.name).length : 0;
+  // elements whose code is in no NHF sheet (so they have no price), one entry per code with the first area it is in
+  const nhfMissing = useMemo(() => {
+    const byCode = new Map<string, { code: string; roomId: number; roomName: string; count: number }>();
+    let els = 0;
+    t?.rooms.forEach((r) => {
+      const walk = (n: TplNode) => {
+        n.elements.forEach((e) => {
+          if (!e.code || !e.nhf || e.nhf.found) return;
+          els++;
+          const k = e.code.toLowerCase();
+          const cur = byCode.get(k);
+          if (cur) cur.count++;
+          else byCode.set(k, { code: e.code, roomId: r.id, roomName: r.name, count: 1 });
+        });
+        n.children.forEach(walk);
+      };
+      walk(r);
+    });
+    return { els, codes: [...byCode.values()] };
+  }, [t]);
   const nodeName = useCallback((nid: number) => (t ? pathOf(t.rooms, nid).slice(-1)[0]?.name ?? "" : ""), [t]);
   const elementById = useCallback(
     (eid: number, d: Detail | null = t): TplElement | null => {
@@ -461,9 +489,9 @@ const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
 
   return (
     <TreeCtx.Provider value={ctx}>
-      <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
+      <Box sx={{ flex: 1, minHeight: 0, height: "100%", display: "flex", flexDirection: "column", overflow: "hidden" }}>
         {/* header */}
-        <Stack mx={2} mb={1.5} direction={{ xs: "column", md: "row" }} alignItems={{ md: "center" }} gap={1}>
+        <Stack mx={2} mb={1} direction={{ xs: "column", md: "row" }} alignItems={{ md: "center" }} gap={1}>
           <Stack direction="row" alignItems="center" gap={1}>
             <IconButton onClick={onBack} aria-label="Back to templates"><IconArrowLeft size={20} /></IconButton>
             <Box>
@@ -471,8 +499,44 @@ const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
               <Typography className="f-14" color="textSecondary">
                 {plural(totals.rooms, "area")} · {plural(totals.groups, "group")} · {plural(totals.els, "element")}
                 {t.source === "import" && t.source_file ? ` · imported from ${t.source_file}` : ""}
+                {nhfMissing.els > 0 && (
+                  <>
+                    {" · "}
+                    <Tooltip title="These codes are in no NHF sheet, so their elements have no price. Click to see them.">
+                      <Box
+                        component="button"
+                        type="button"
+                        onClick={(e: React.MouseEvent<HTMLElement>) => setNhfAnchor(e.currentTarget)}
+                        sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, verticalAlign: "bottom", p: 0, border: 0, bgcolor: "transparent", font: "inherit", color: WARN_TEXT, fontWeight: 600, textDecoration: "underline", cursor: "pointer" }}
+                      >
+                        <IconAlertTriangle size={15} />
+                        {plural(nhfMissing.codes.length, "code")} not in NHF
+                      </Box>
+                    </Tooltip>
+                  </>
+                )}
               </Typography>
             </Box>
+            <Menu anchorEl={nhfAnchor} open={!!nhfAnchor} onClose={() => setNhfAnchor(null)} slotProps={{ paper: { sx: { maxWidth: 380 } } }}>
+              <Typography variant="caption" color="textSecondary" component="div" sx={{ px: 2, pt: 0.5, pb: 1, whiteSpace: "normal" }}>
+                {plural(nhfMissing.els, "element")} {nhfMissing.els === 1 ? "has" : "have"} no price. Open one and click <b>Add to NHF</b> to give its code a base rate.
+              </Typography>
+              <Divider />
+              {nhfMissing.codes.map((m) => (
+                <MenuItem
+                  key={m.code}
+                  onClick={() => {
+                    setNhfAnchor(null);
+                    setRoomId(m.roomId);
+                    setQ(m.code);
+                  }}
+                >
+                  <ListItemIcon><IconSearch size={16} /></ListItemIcon>
+                  <Typography className="f-14" sx={{ flex: 1 }}><b>{m.code}</b> · {m.roomName}</Typography>
+                  {m.count > 1 && <Typography variant="caption" color="textSecondary" sx={{ ml: 2 }}>{m.count} elements</Typography>}
+                </MenuItem>
+              ))}
+            </Menu>
           </Stack>
           <Stack direction="row" gap={1} ml={{ md: "auto" }}>
             <Button variant="outlined" startIcon={<IconEdit size={16} />} onClick={() => setNameDlg({ kind: "rename-template" })}>Rename</Button>
@@ -480,6 +544,7 @@ const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
           </Stack>
         </Stack>
         <Divider />
+
 
         {!t.rooms.length ? (
           <Box sx={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 1, py: 6 }}>
@@ -489,7 +554,7 @@ const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
             <Button variant="contained" startIcon={<IconPlus size={18} />} sx={{ mt: 1 }} onClick={() => setNameDlg({ kind: "room" })}>Add area</Button>
           </Box>
         ) : (
-          <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: { xs: "column", md: "row" } }}>
+          <Box sx={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex", flexDirection: { xs: "column", md: "row" } }}>
             {/* areas */}
             <Box sx={{ width: { md: 250 }, flexShrink: 0, borderRight: { md: 1 }, borderBottom: { xs: 1, md: 0 }, borderColor: "divider", p: 1, overflowY: "auto" }}>
               <Typography variant="subtitle2" color="textSecondary" sx={{ px: 1, py: 0.5 }}>Areas ({t.rooms.length})</Typography>
@@ -521,11 +586,11 @@ const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
 
             {/* selected area */}
             {room && (
-              <Box sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", position: "relative" }}>
-                <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ sm: "center" }} gap={1} sx={{ px: 2, py: 1.5 }}>
-                  <Box>
-                    <Typography variant="h6">{room.name}</Typography>
-                    <Typography variant="caption" color="textSecondary">
+              <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", position: "relative" }}>
+                <Stack direction="row" alignItems="center" flexWrap="wrap" columnGap={1.5} rowGap={1} sx={{ px: 2, py: 1.25 }}>
+                  <Box sx={{ minWidth: 140 }}>
+                    <Typography variant="h6" noWrap>{room.name}</Typography>
+                    <Typography variant="caption" color="textSecondary" noWrap component="div">
                       {plural(countGroups(room), "group")} · {plural(countEls(room), "element")}
                       {roomSkipped > 0 && (
                         <>
@@ -537,41 +602,33 @@ const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
                       )}
                     </Typography>
                   </Box>
-                  <Stack direction="row" gap={1} ml={{ sm: "auto" }} flexWrap="wrap" alignItems="center">
+                  <SearchField placeholder={`Search in ${room.name}...`} value={q} onChange={setQ} sx={{ flex: "1 1 220px", maxWidth: 320 }} />
+                  <Stack direction="row" gap={0.5} ml="auto" flexWrap="wrap" alignItems="center">
+                    {allIds.length > 0 && (
+                      <>
+                        <Tooltip title="Expand all groups">
+                          <span>
+                            <IconButton size="small" disabled={allIds.every((x) => !closed[x])} onClick={() => setClosed((c) => ({ ...c, ...Object.fromEntries(allIds.map((x) => [x, false])) }))}>
+                              <IconChevronsDown size={18} />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                        <Tooltip title="Collapse all groups">
+                          <span>
+                            <IconButton size="small" disabled={allIds.every((x) => closed[x])} onClick={() => setClosed((c) => ({ ...c, ...Object.fromEntries(allIds.map((x) => [x, true])) }))}>
+                              <IconChevronsUp size={18} />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                        <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
+                      </>
+                    )}
                     <PasteHere targetId={room.id} />
                     <Button variant="outlined" startIcon={<IconFolderPlus size={16} />} onClick={() => setNameDlg({ kind: "group", parentId: room.id })}>Add group</Button>
                     <Button variant="contained" startIcon={<IconPlus size={16} />} onClick={() => setAddDlg(room.id)}>Add element</Button>
                     <Tooltip title="Rename area"><IconButton color="primary" onClick={() => setNameDlg({ kind: "rename-node", node: room })}><IconEdit size={18} /></IconButton></Tooltip>
                     <Tooltip title="Delete area"><IconButton color="error" onClick={() => setDel({ kind: "node", node: room })}><IconTrash size={18} /></IconButton></Tooltip>
                   </Stack>
-                </Stack>
-                <Stack direction="row" alignItems="center" gap={1} sx={{ px: 2, pb: 1.5 }}>
-                  <TextField
-                    size="small"
-                    placeholder={`Search in ${room.name}...`}
-                    value={q}
-                    onChange={(e) => setQ(e.target.value)}
-                    sx={{ minWidth: { sm: 300 } }}
-                    slotProps={{ input: { endAdornment: <InputAdornment position="end"><IconSearch size={16} /></InputAdornment> } }}
-                  />
-                  {allIds.length > 0 && (
-                    <ButtonGroup size="small" variant="outlined" sx={{ ml: "auto", "& .MuiButton-root": { px: 1.5, whiteSpace: "nowrap" } }}>
-                      <Button
-                        startIcon={<IconChevronsDown size={16} />}
-                        disabled={allIds.every((x) => !closed[x])}
-                        onClick={() => setClosed((c) => ({ ...c, ...Object.fromEntries(allIds.map((x) => [x, false])) }))}
-                      >
-                        Expand all
-                      </Button>
-                      <Button
-                        startIcon={<IconChevronsUp size={16} />}
-                        disabled={allIds.every((x) => closed[x])}
-                        onClick={() => setClosed((c) => ({ ...c, ...Object.fromEntries(allIds.map((x) => [x, true])) }))}
-                      >
-                        Collapse all
-                      </Button>
-                    </ButtonGroup>
-                  )}
                 </Stack>
                 <Divider />
                 <Stack direction="row" alignItems="center" gap={1} sx={{ pl: 1, pr: 1, py: 0.75, bgcolor: "background.paper", borderBottom: 1, borderColor: "divider" }}>
@@ -594,8 +651,16 @@ const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
                   <Box sx={{ width: 68 }} />
                 </Stack>
                 <Box sx={{ flex: 1, overflowY: "auto", pb: barMode ? 11 : 0 }}>
+                  {room.elements.some(match) && room.children.length > 0 && <SubHead icon={<IconListDetails size={14} />} label={`Elements directly in ${room.name}`} />}
                   {room.elements.filter(match).map((e) => <ElementRow key={e.id} e={e} depth={0} />)}
+                  {room.elements.some(match) && room.children.some(visible) && <SubHead icon={<IconFolder size={14} />} label="Groups" />}
                   {room.children.map((g) => <GroupBlock key={g.id} g={g} depth={0} />)}
+                  {!query && !barMode && (room.elements.length > 0 || room.children.length > 0) && (
+                    <Typography variant="caption" color="textSecondary" component="div" sx={{ px: 2, py: 1.25, borderTop: 1, borderColor: "divider" }}>
+                      Tip: tick rows to copy, move or delete them together, then use <b>Paste here</b> on any group or area. Every change can be undone. On a
+                      group, <b>+</b> adds elements and <b>⋮</b> renames, copies, moves or deletes it.
+                    </Typography>
+                  )}
                   {!room.elements.length && !room.children.length && (
                     <Box sx={{ textAlign: "center", py: 5 }}>
                       <Typography fontWeight={600}>Nothing in {room.name} yet.</Typography>

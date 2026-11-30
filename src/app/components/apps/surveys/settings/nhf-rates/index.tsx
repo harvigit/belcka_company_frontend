@@ -9,12 +9,10 @@ import {
   Divider,
   Grid,
   IconButton,
-  InputAdornment,
   ListItemIcon,
   Menu,
   MenuItem,
   Stack,
-  TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
@@ -27,7 +25,6 @@ import {
   IconFileImport,
   IconInfoCircle,
   IconPlus,
-  IconSearch,
   IconTrash,
   IconUpload,
 } from "@tabler/icons-react";
@@ -36,10 +33,11 @@ import Image from "next/image";
 import { useSession } from "next-auth/react";
 import { User } from "next-auth";
 import api from "@/utils/axios";
+import { SearchSelect } from "@/app/components/apps/surveys/shared/SearchSelect";
+import SearchField from "@/app/components/apps/surveys/shared/SearchField";
 import { useServerTable } from "@/hooks/useServerTable";
 import { usePersistentColumnVisibility } from "@/hooks/usePersistentColumnVisibility";
 import TablePaginationFooter from "@/app/components/common/TablePaginationFooter";
-import CustomSelect from "@/app/components/forms/theme-elements/CustomSelect";
 import InventoryTable from "@/app/components/apps/inventory-new/shared/InventoryTable";
 import ColumnVisibilityButton from "@/app/components/apps/inventory-new/shared/ColumnVisibilityButton";
 import FilterButton from "@/app/components/apps/inventory-new/shared/FilterButton";
@@ -269,23 +267,22 @@ const NhfRates: React.FC = () => {
       <Stack mx={2} mb={1.5} direction={{ xs: "column", md: "row" }} alignItems={{ md: "center" }} gap={1.5}>
         {sheets.length > 0 && sheet && (
           <>
-            <CustomSelect
-              size="small"
+            <SearchSelect
+              clearable={false}
+              fullWidth={false}
+              sx={{ minWidth: 300 }}
+              options={sheets.map((s) => ({
+                value: s.id,
+                label: `${s.name} · v${s.current_version?.version ?? 0} · ${s.codes_count ? `${s.codes_count.toLocaleString("en-GB")} codes` : "no codes yet"}`,
+              }))}
               value={sheet.id}
-              onChange={(e: any) => {
-                setSheetId(Number(e.target.value));
+              onChange={(v) => {
+                if (!v) return;
+                setSheetId(Number(v));
                 setSearchTerm("");
                 setFilters({ element_1: "" });
               }}
-              sx={{ minWidth: 260 }}
-            >
-              {sheets.map((s) => (
-                <MenuItem key={s.id} value={s.id}>
-                  {s.name} · v{s.current_version?.version ?? 0} ·{" "}
-                  {s.codes_count ? `${s.codes_count.toLocaleString("en-GB")} codes` : "no codes yet"}
-                </MenuItem>
-              ))}
-            </CustomSelect>
+            />
             <Stack direction="row" flexWrap="wrap" columnGap={2} rowGap={0.5} alignItems="center">
               <Typography className="f-14" color="textSecondary">
                 <b>{sheet.codes_count.toLocaleString("en-GB")}</b> codes
@@ -346,29 +343,18 @@ const NhfRates: React.FC = () => {
           {/* Toolbar: same as the other lists */}
           <Stack mx={2} my={2} justifyContent="space-between" direction={{ xs: "column", sm: "row" }} spacing={{ xs: 1, sm: 2 }}>
             <Grid display="flex" gap={1} alignItems="center">
-              <TextField
-                size="small"
-                variant="outlined"
+              <SearchField
                 placeholder="Code, words or both, e.g. 4600, door closer"
                 title="Words can be in any order; a small typo is fine."
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={setSearchTerm}
                 sx={{ minWidth: { sm: 340 } }}
-                slotProps={{
-                  input: {
-                    endAdornment: (
-                      <InputAdornment position="end">
-                        <IconSearch size={16} />
-                      </InputAdornment>
-                    ),
-                  },
-                }}
               />
               {elements.length > 1 && (
                 <FilterButton
                   value={filters}
                   onApply={(v) => setFilters({ element_1: v.element_1 ?? "" })}
-                  fields={[{ key: "element_1", label: "Element 1", options: elements.map((x) => ({ value: x, label: x })) }]}
+                  fields={[{ key: "element_1", label: "Element 1", searchable: true, options: elements.map((x) => ({ value: x, label: x })) }]}
                 />
               )}
             </Grid>

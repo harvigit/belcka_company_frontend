@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import {
   Box,
   Button,
-  Checkbox,
+  ButtonGroup,
   CircularProgress,
   Collapse,
   Dialog,
@@ -12,8 +12,6 @@ import {
   DialogContent,
   DialogTitle,
   Grid,
-  ListItemText,
-  MenuItem,
   Stack,
   Step,
   StepLabel,
@@ -29,15 +27,17 @@ import {
   Typography,
 } from "@mui/material";
 import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
-import { IconChevronDown, IconChevronRight, IconUpload } from "@tabler/icons-react";
+import { IconChevronDown, IconChevronRight, IconDoor, IconFolder, IconUpload } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
+import { SearchMultiSelect, SearchSelect } from "@/app/components/apps/surveys/shared/SearchSelect";
 import CustomTextField from "@/app/components/forms/theme-elements/CustomTextField";
 import { NhfSheet, apiMessage, money, uomLabel } from "../nhf-rates/types";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 
-type Mapping = { room: number; groups: number[]; works: number; code: number; uom: number; qty: number; vo: number; comment: number; rate: number };
-type SowNode = { kind: string; name: string; children: SowNode[]; elements: { name: string; code: string | null }[] };
+type Mapping = { room: number; groups: number[]; works: number; code: number; uom: number; qty: number; comment: number; rate: number };
+type SowNode = { kind: string; name: string; children: SowNode[]; elements: { name: string; code: string | null; uom: string | null }[] };
+type SampleRow = { row: number; room: string; groups: string[]; works: string; code: string; uom: string; read_as: "area" | "group" | "element" };
 type Missing = { code: string; name: string; uom: string | null; where: string; count: number; file_rate: number | null };
 type Preview = {
   file_name: string;
@@ -52,19 +52,55 @@ type Preview = {
   stats: { rooms: number; groups: number; elements: number; filled: number; duplicates: number; skipped: number };
   warnings: { row: number; message: string }[];
   warnings_total: number;
+  sample: SampleRow[];
   tree: SowNode[];
   nhf: { ok: number; no_code: number; missing: Missing[] };
 };
 type Act = { act: "add" | "norate" | "skip"; rate: string };
 
 const countEls = (n: SowNode): number => n.elements.length + n.children.reduce((a, c) => a + countEls(c), 0);
+const countGroups = (n: SowNode): number => n.children.reduce((a, c) => a + 1 + countGroups(c), 0);
+const allKeys = (list: SowNode[], parent = ""): string[] =>
+  list.flatMap((n) => {
+    const k = parent ? `${parent} › ${n.name}` : n.name;
+    return [k, ...allKeys(n.children, k)];
+  });
+
+// One area or group of the preview tree, with its elements; click the row to open or close it.
+const TreeNode: React.FC<{ n: SowNode; path: string; depth: number; open: Record<string, boolean>; toggle: (k: string) => void }> = ({ n, path, depth, open, toggle }) => {
+  const isOpen = !!open[path];
+  const groups = countGroups(n);
+  return (
+    <Box sx={{ borderTop: depth === 0 ? 1 : 0, borderColor: "divider", "&:first-of-type": { borderTop: 0 } }}>
+      <Stack direction="row" alignItems="center" gap={1} sx={{ pl: 2 + depth * 2.5, pr: 2, py: 0.75, cursor: "pointer", "&:hover": { bgcolor: "action.hover" } }} onClick={() => toggle(path)}>
+        {isOpen ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
+        {n.kind === "room" ? <IconDoor size={16} /> : <IconFolder size={16} />}
+        <Typography className="f-14" fontWeight={n.kind === "room" ? 600 : 500} sx={{ flex: 1 }}>{n.name}</Typography>
+        <Typography variant="caption" color="textSecondary">
+          {groups ? `${groups} ${groups === 1 ? "group" : "groups"} · ` : ""}{countEls(n)} {countEls(n) === 1 ? "element" : "elements"}
+        </Typography>
+      </Stack>
+      <Collapse in={isOpen} unmountOnExit>
+        {n.elements.map((e, i) => (
+          <Stack key={i} direction="row" alignItems="center" gap={1} sx={{ pl: 2 + (depth + 1) * 2.5 + 3, pr: 2, py: 0.5 }}>
+            <Typography className="f-14" sx={{ flex: 1 }}>{e.name}</Typography>
+            {e.code ? <Chip size="small" variant="outlined" label={e.code} /> : <Typography variant="caption" color="textSecondary">no code</Typography>}
+            <Typography variant="caption" color="textSecondary" sx={{ width: 48, textAlign: "right" }}>{uomLabel(e.uom)}</Typography>
+          </Stack>
+        ))}
+        {n.children.map((c) => (
+          <TreeNode key={c.name} n={c} path={`${path} › ${c.name}`} depth={depth + 1} open={open} toggle={toggle} />
+        ))}
+      </Collapse>
+    </Box>
+  );
+};
 const SINGLE: { key: keyof Mapping; label: string; required?: boolean }[] = [
   { key: "room", label: "Location (area)", required: true },
   { key: "works", label: "Works name", required: true },
   { key: "code", label: "Code" },
   { key: "uom", label: "UOM" },
   { key: "qty", label: "Q-ty" },
-  { key: "vo", label: "VO / Main" },
   { key: "comment", label: "Comments" },
 ];
 
@@ -191,7 +227,7 @@ const ImportTemplateDialog: React.FC<Props> = ({ open, templateNames, onClose, o
         {step === 0 && (
           <Stack spacing={2}>
             <Alert severity="info">
-              Use your Scope of Works sheet. Only the <b>areas, groups and elements</b> are imported (works name, code, qty, UOM, VO/Main, comments).
+              Use your Scope of Works sheet. Only the <b>areas, groups and elements</b> are imported (works name, code, qty, UOM, comments).
               Descriptions and rates come from <b>NHF rates</b> through the code.
             </Alert>
             <Box component="label" sx={{ border: "1.5px dashed", borderColor: "divider", borderRadius: 2, p: 4, textAlign: "center", cursor: "pointer", "&:hover": { borderColor: "primary.main", bgcolor: "primary.light" } }}>
@@ -204,12 +240,12 @@ const ImportTemplateDialog: React.FC<Props> = ({ open, templateNames, onClose, o
             <TableContainer sx={{ border: 1, borderColor: "divider", borderRadius: 1 }}>
               <Table size="small">
                 <TableHead>
-                  <TableRow>{["Location", "Element", "Works name", "Q-ty", "UOM", "Code", "VO/Main", "Comments"].map((h) => <TableCell key={h}>{h}</TableCell>)}</TableRow>
+                  <TableRow>{["Location", "Element", "Works name", "Q-ty", "UOM", "Code", "Comments"].map((h) => <TableCell key={h}>{h}</TableCell>)}</TableRow>
                 </TableHead>
                 <TableBody>
-                  <TableRow><TableCell>General</TableCell><TableCell /><TableCell /><TableCell /><TableCell /><TableCell /><TableCell /><TableCell /></TableRow>
-                  <TableRow><TableCell>General</TableCell><TableCell>Common</TableCell><TableCell /><TableCell /><TableCell /><TableCell /><TableCell /><TableCell /></TableRow>
-                  <TableRow><TableCell /><TableCell /><TableCell>clear out before works</TableCell><TableCell>1</TableCell><TableCell>it</TableCell><TableCell>460035</TableCell><TableCell>Main</TableCell><TableCell /></TableRow>
+                  <TableRow><TableCell>General</TableCell><TableCell /><TableCell /><TableCell /><TableCell /><TableCell /><TableCell /></TableRow>
+                  <TableRow><TableCell>General</TableCell><TableCell>Common</TableCell><TableCell /><TableCell /><TableCell /><TableCell /><TableCell /></TableRow>
+                  <TableRow><TableCell /><TableCell /><TableCell>clear out before works</TableCell><TableCell>1</TableCell><TableCell>it</TableCell><TableCell>460035</TableCell><TableCell /></TableRow>
                 </TableBody>
               </Table>
             </TableContainer>
@@ -226,64 +262,91 @@ const ImportTemplateDialog: React.FC<Props> = ({ open, templateNames, onClose, o
               </Grid>
               <Grid size={{ xs: 12, md: 6 }}>
                 <Typography className="f-14" mb={0.5}>Sheet tab</Typography>
-                <CustomTextField select size="small" fullWidth value={p.sheet} onChange={(e: any) => read({ sheet: e.target.value, head: null, map: null })}>
-                  {p.sheets.map((s) => <MenuItem key={s} value={s}>{s}</MenuItem>)}
-                </CustomTextField>
+                <SearchSelect clearable={false} options={p.sheets.map((s) => ({ value: s, label: s }))} value={p.sheet} onChange={(v) => v && read({ sheet: v, head: null, map: null })} />
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <Typography className="f-14" mb={0.5}>Heading row</Typography>
-                <CustomTextField select size="small" fullWidth value={p.header_row} onChange={(e: any) => read({ head: Number(e.target.value), map: null })}>
-                  {p.heading_options.map((o) => <MenuItem key={o.index} value={o.index}>Row {o.index + 1}: {o.label}</MenuItem>)}
-                </CustomTextField>
+                <SearchSelect
+                  clearable={false}
+                  options={p.heading_options.map((o) => ({ value: o.index, label: `Row ${o.index + 1}: ${o.label}` }))}
+                  value={p.header_row}
+                  onChange={(h) => h !== null && read({ head: h, map: null })}
+                />
               </Grid>
               {SINGLE.map((f) => (
                 <Grid key={f.key} size={{ xs: 12, sm: 6 }}>
                   <Typography className="f-14" mb={0.5}>{f.label}{f.required && <Box component="span" color="error.main"> *</Box>}</Typography>
-                  <CustomTextField
-                    select
-                    size="small"
-                    fullWidth
-                    value={map[f.key] as number}
-                    onChange={(e: any) => {
-                      const next = { ...map, [f.key]: Number(e.target.value) } as Mapping;
+                  <SearchSelect
+                    placeholder={f.required ? "– choose –" : "– none –"}
+                    options={p.columns.map((c) => ({ value: c.index, label: c.label }))}
+                    value={(map[f.key] as number) >= 0 ? (map[f.key] as number) : null}
+                    error={f.required && (map[f.key] as number) < 0}
+                    onChange={(v) => {
+                      const next = { ...map, [f.key]: v ?? -1 } as Mapping;
                       setMap(next);
                       read({ map: next });
                     }}
-                  >
-                    <MenuItem value={-1}>{f.required ? "– choose –" : "– none –"}</MenuItem>
-                    {p.columns.map((c) => <MenuItem key={c.index} value={c.index}>{c.label}</MenuItem>)}
-                  </CustomTextField>
+                  />
                 </Grid>
               ))}
               <Grid size={{ xs: 12, sm: 6 }}>
                 <Typography className="f-14" mb={0.5}>Group columns (outer first)</Typography>
-                <CustomTextField
-                  select
-                  size="small"
-                  fullWidth
-                  SelectProps={{ multiple: true, renderValue: (v: any) => (v as number[]).map((i) => p.columns[i]?.label ?? i).join(", ") || "– none –", displayEmpty: true }}
+                <SearchMultiSelect
+                  placeholder="– none –"
+                  options={p.columns.map((c) => ({ value: c.index, label: c.label }))}
                   value={map.groups}
-                  onChange={(e: any) => {
-                    const next = { ...map, groups: [...(e.target.value as number[])].sort((a, b) => a - b) };
+                  onChange={(v) => {
+                    const next = { ...map, groups: [...v].sort((a, b) => a - b) };
                     setMap(next);
                     read({ map: next });
                   }}
-                >
-                  {p.columns.map((c) => (
-                    <MenuItem key={c.index} value={c.index}>
-                      <Checkbox size="small" checked={map.groups.includes(c.index)} />
-                      <ListItemText primary={c.label} />
-                    </MenuItem>
-                  ))}
-                </CustomTextField>
+                />
               </Grid>
             </Grid>
             {missingCols ? (
               <Alert severity="error">Choose the <b>Location</b> and <b>Works name</b> columns to continue.</Alert>
             ) : (
-              <Alert severity="success">
-                Found {p.stats.rooms} areas, {p.stats.groups} groups and {p.stats.elements.toLocaleString("en-GB")} elements with this mapping.
-              </Alert>
+              <>
+                <Alert severity="success">
+                  Found {p.stats.rooms} areas, {p.stats.groups} groups and {p.stats.elements.toLocaleString("en-GB")} elements with this mapping.
+                </Alert>
+                {p.sample.length > 0 && (
+                  <>
+                    <Typography variant="subtitle2">First rows with this mapping</Typography>
+                    <TableContainer sx={{ border: 1, borderColor: "divider", borderRadius: 1 }}>
+                      <Table size="small">
+                        <TableHead>
+                          <TableRow>
+                            <TableCell>Row</TableCell>
+                            <TableCell>Area</TableCell>
+                            {map.groups.map((_, k) => <TableCell key={k}>Group {k + 1}</TableCell>)}
+                            <TableCell>Works name</TableCell>
+                            <TableCell>Code</TableCell>
+                            <TableCell>UOM</TableCell>
+                            <TableCell>Read as</TableCell>
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {p.sample.map((s) => (
+                            <TableRow key={s.row}>
+                              <TableCell sx={{ color: "text.secondary" }}>{s.row}</TableCell>
+                              <TableCell>{s.room}</TableCell>
+                              {map.groups.map((_, k) => <TableCell key={k}>{s.groups[k] ?? ""}</TableCell>)}
+                              <TableCell>{s.works}</TableCell>
+                              <TableCell>{s.code}</TableCell>
+                              <TableCell>{s.uom}</TableCell>
+                              <TableCell>
+                                <Chip size="small" variant="outlined" color={s.read_as === "element" ? "default" : s.read_as === "group" ? "secondary" : "primary"} label={s.read_as === "element" ? "Element" : s.read_as === "group" ? "Group" : "Area"} />
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                    <Typography variant="body2" color="textSecondary">A row with only an area or group is a heading; the element rows below it go inside.</Typography>
+                  </>
+                )}
+              </>
             )}
           </Stack>
         )}
@@ -359,9 +422,7 @@ const ImportTemplateDialog: React.FC<Props> = ({ open, templateNames, onClose, o
                     {cnt("add") > 0 && (
                       <Stack direction="row" alignItems="center" gap={1} ml="auto">
                         <Typography variant="body2">Add new codes to</Typography>
-                        <CustomTextField select size="small" value={nhfSheet} onChange={(e: any) => setNhfSheet(e.target.value)} sx={{ minWidth: 160 }}>
-                          {sheets.map((s) => <MenuItem key={s.id} value={String(s.id)}>{s.name}</MenuItem>)}
-                        </CustomTextField>
+                        <SearchSelect clearable={false} fullWidth={false} sx={{ minWidth: 200 }} options={sheets.map((s) => ({ value: String(s.id), label: s.name }))} value={nhfSheet} onChange={(v) => v && setNhfSheet(v)} />
                       </Stack>
                     )}
                   </Stack>
@@ -420,25 +481,20 @@ const ImportTemplateDialog: React.FC<Props> = ({ open, templateNames, onClose, o
               )}
             </Box>
 
-            {/* tree preview */}
+            {/* tree preview: areas → groups (any depth) → elements */}
             <Box sx={{ border: 1, borderColor: "divider", borderRadius: 2 }}>
-              <Typography fontWeight={600} sx={{ px: 2, py: 1.5, borderBottom: 1, borderColor: "divider" }}>What will be imported</Typography>
-              {p.tree.map((r) => (
-                <Box key={r.name} sx={{ borderBottom: 1, borderColor: "divider", "&:last-child": { borderBottom: 0 } }}>
-                  <Stack direction="row" alignItems="center" gap={1} sx={{ px: 2, py: 1, cursor: "pointer" }} onClick={() => setOpenRooms((o) => ({ ...o, [r.name]: !o[r.name] }))}>
-                    {openRooms[r.name] ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
-                    <Typography className="f-14" fontWeight={600} sx={{ flex: 1 }}>{r.name}</Typography>
-                    <Typography variant="caption" color="textSecondary">{r.children.length} groups · {countEls(r)} elements</Typography>
-                  </Stack>
-                  <Collapse in={!!openRooms[r.name]} unmountOnExit>
-                    <Box sx={{ pl: 5, pb: 1 }}>
-                      {r.children.map((g) => (
-                        <Typography key={g.name} variant="body2" color="textSecondary">{g.name} · {countEls(g)} elements</Typography>
-                      ))}
-                    </Box>
-                  </Collapse>
-                </Box>
-              ))}
+              <Stack direction="row" alignItems="center" sx={{ px: 2, py: 1, borderBottom: 1, borderColor: "divider" }}>
+                <Typography fontWeight={600} sx={{ flex: 1 }}>What will be imported</Typography>
+                <ButtonGroup size="small" variant="outlined">
+                  <Button onClick={() => setOpenRooms(Object.fromEntries(allKeys(p.tree).map((k) => [k, true])))}>Expand all</Button>
+                  <Button onClick={() => setOpenRooms({})}>Collapse all</Button>
+                </ButtonGroup>
+              </Stack>
+              <Box sx={{ maxHeight: 360, overflowY: "auto" }}>
+                {p.tree.map((r) => (
+                  <TreeNode key={r.name} n={r} path={r.name} depth={0} open={openRooms} toggle={(k) => setOpenRooms((o) => ({ ...o, [k]: !o[k] }))} />
+                ))}
+              </Box>
             </Box>
           </Stack>
         )}

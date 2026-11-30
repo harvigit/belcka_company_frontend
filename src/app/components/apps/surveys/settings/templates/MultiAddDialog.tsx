@@ -12,7 +12,6 @@ import {
   DialogTitle,
   IconButton,
   Link,
-  MenuItem,
   Stack,
   TextField,
   ToggleButton,
@@ -22,6 +21,8 @@ import {
 } from "@mui/material";
 import { IconListSearch, IconPencil, IconPlus, IconTrash, IconX } from "@tabler/icons-react";
 import api from "@/utils/axios";
+import { uomOptions } from "@/app/components/apps/surveys/shared/units";
+import { SearchSelect } from "@/app/components/apps/surveys/shared/SearchSelect";
 import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
 import { NhfSheet, apiMessage, money, uomLabel } from "../nhf-rates/types";
 import { defaultUnit, unitFromText, useUnits } from "@/app/components/apps/surveys/shared/units";
@@ -37,7 +38,6 @@ type Row = {
   /** NHF row: the search text; Custom row: the code (optional) */
   code: string;
   uom: string;
-  vo: "Main" | "VO";
   /** Custom row: rate in £ (text while typing) */
   rate: string;
   hit: NhfHit | null;
@@ -47,7 +47,7 @@ type Row = {
 };
 
 let seq = 0;
-const newRow = (type: RowType = "nhf"): Row => ({ key: `r${++seq}`, type, name: "", code: "", uom: defaultUnit(), vo: "Main", rate: "", hit: null, state: "none" });
+const newRow = (type: RowType = "nhf"): Row => ({ key: `r${++seq}`, type, name: "", code: "", uom: defaultUnit(), rate: "", hit: null, state: "none" });
 const isBlank = (r: Row) => !r.name.trim() && !r.code.trim() && !r.rate.trim();
 const keyOf = (s: string) => s.trim().toLowerCase();
 /** One word with a digit in it, e.g. 432805 or DCK120: looks like a code rather than a name. */
@@ -163,8 +163,8 @@ const MultiAddDialog: React.FC<{
     }
   };
 
-  // rows copied from Excel: Name, Code, UOM, Main/VO, Rate (tab separated).
-  // The old order Name, Code, UOM, Qty, Main/VO still works (the qty is ignored).
+  // rows copied from Excel: Name, Code, UOM, Rate (tab separated).
+  // Older sheets with a Main/VO column (Name, Code, UOM, Main/VO, Rate or Name, Code, UOM, Qty, Main/VO) still paste; that column is ignored.
   const onPaste = (key: string) => (e: React.ClipboardEvent) => {
     const text = e.clipboardData.getData("text");
     if (!/[\t\n]/.test(text.trim())) return;
@@ -173,10 +173,10 @@ const MultiAddDialog: React.FC<{
     const parsed = lines.map((l) => {
       const cells = l.split("\t").map((c) => c.trim());
       const [name = "", code = "", uom = ""] = cells;
-      const old = cells.length >= 5 && isNum(cells[3]) && /^(main|vo)$/i.test(cells[4]);
-      const vo = (old ? cells[4] : cells[3]) ?? "";
-      const rate = old ? "" : (cells[4] ?? "").replace(/[£,\s]/g, "");
-      return { ...newRow(code ? "nhf" : "custom"), name, code, uom: uom ? unitFromText(uom) || uom.trim().toLowerCase() : defaultUnit(), vo: /^vo$/i.test(vo) ? "VO" : "Main", rate } as Row;
+      const isVo = (v?: string) => /^(main|vo)$/i.test((v ?? "").trim());
+      const rateCell = isVo(cells[4]) ? "" : isVo(cells[3]) ? cells[4] : cells[3];
+      const rate = (rateCell ?? "").replace(/[£,\s]/g, "");
+      return { ...newRow(code ? "nhf" : "custom"), name, code, uom: uom ? unitFromText(uom) || uom.trim().toLowerCase() : defaultUnit(), rate } as Row;
     });
     setRows((rs) => {
       const at = rs.findIndex((r) => r.key === key);
@@ -244,13 +244,12 @@ const MultiAddDialog: React.FC<{
         node_id: place,
         elements: filled.map((r) =>
           r.type === "nhf"
-            ? { name: r.name.trim(), code: r.hit!.code, uom: r.hit!.uom ?? r.uom, default_qty: 0, vo_main: r.vo }
+            ? { name: r.name.trim(), code: r.hit!.code, uom: r.hit!.uom ?? r.uom, default_qty: 0 }
             : {
                 name: r.name.trim(),
                 code: r.code.trim() || undefined,
                 uom: r.uom,
                 default_qty: 0,
-                vo_main: r.vo,
                 // a code added to NHF is priced from NHF; otherwise the rate is kept on the element
                 custom_rate: addToNhf && r.code.trim() ? undefined : r.rate.trim() ? toNum(r.rate) : undefined,
               },
@@ -269,8 +268,7 @@ const MultiAddDialog: React.FC<{
     setBusy(false);
   };
 
-  const placeLabel = places.find((p) => p.id === place)?.label ?? "";
-  const COLS: [string, number][] = [["#", 24], ["Type", 150], ["Works name *", 0], ["NHF code / Code", 230], ["UOM", 90], ["Main / VO", 96], ["Rate (£)", 100], ["", 34]];
+  const COLS: [string, number][] = [["#", 24], ["Type", 150], ["Works name *", 0], ["NHF code / Code", 230], ["UOM", 130], ["Rate (£)", 100], ["", 34]];
 
   return (
     <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth="lg" fullWidth>
@@ -286,24 +284,18 @@ const MultiAddDialog: React.FC<{
           <b>NHF</b>: search by code, words or both (e.g. <i>4328 carpet</i>); the name, UOM and rate come from NHF rates.{" "}
           <b>Custom</b>: a work with no NHF code yet; type its name, and the code and rate if you know them.
           <Box component="span" sx={{ display: "block", mt: 0.5 }}>
-            Tip: paste rows from Excel in this order: Name, Code, UOM, Main/VO, Rate. A code found in NHF becomes an NHF row, any other becomes Custom.
+            Tip: paste rows from Excel in this order: Name, Code, UOM, Rate. A code found in NHF becomes an NHF row, any other becomes Custom.
           </Box>
         </Alert>
-        <TextField
-          select
-          size="small"
+        <SearchSelect
           label="Add to"
-          value={place ?? ""}
-          onChange={(e) => setPlace(Number(e.target.value))}
-          sx={{ minWidth: { xs: "100%", sm: 380 }, mb: 2 }}
-          slotProps={{ select: { renderValue: () => placeLabel } }}
-        >
-          {places.map((p) => (
-            <MenuItem key={p.id} value={p.id} sx={{ pl: 2 + p.depth * 2, fontWeight: p.kind === "room" ? 600 : 400 }}>
-              {p.kind === "room" ? p.label : p.label.split(" › ").slice(-1)[0]}
-            </MenuItem>
-          ))}
-        </TextField>
+          clearable={false}
+          fullWidth={false}
+          sx={{ width: { xs: "100%", sm: 420 }, mb: 2 }}
+          options={places.map((p) => ({ value: p.id, label: p.label, hint: p.kind === "room" ? "Area" : "Group" }))}
+          value={place}
+          onChange={(v) => v !== null && setPlace(v)}
+        />
 
         <Box sx={{ overflowX: "auto" }}>
           <Box sx={{ minWidth: 960 }}>
@@ -356,17 +348,11 @@ const MultiAddDialog: React.FC<{
                   )}
                   {r.type === "nhf" && r.hit ? (
                     <Tooltip title="From the NHF code">
-                      <TextField size="small" value={uomLabel(r.hit.uom ?? r.uom)} slotProps={{ input: { readOnly: true } }} sx={{ width: 90, flexShrink: 0, "& .MuiInputBase-root": { bgcolor: "#f4f6f8" } }} />
+                      <TextField size="small" value={uomLabel(r.hit.uom ?? r.uom)} slotProps={{ input: { readOnly: true } }} sx={{ width: 130, flexShrink: 0, "& .MuiInputBase-root": { bgcolor: "#f4f6f8" } }} />
                     </Tooltip>
                   ) : (
-                    <TextField select size="small" value={r.uom} onChange={(e) => update(r.key, { uom: e.target.value })} sx={{ width: 90, flexShrink: 0 }}>
-                      {[...new Set([...codes, r.uom])].map((u) => <MenuItem key={u} value={u}>{codes.includes(u) ? uomLabel(u) : `${u} · not in the list`}</MenuItem>)}
-                    </TextField>
+                    <SearchSelect clearable={false} fullWidth={false} sx={{ width: 130, flexShrink: 0 }} options={uomOptions(codes, r.uom)} value={r.uom} onChange={(v) => v && update(r.key, { uom: v })} />
                   )}
-                  <TextField select size="small" value={r.vo} onChange={(e) => update(r.key, { vo: e.target.value as Row["vo"] })} sx={{ width: 96, flexShrink: 0 }}>
-                    <MenuItem value="Main">Main</MenuItem>
-                    <MenuItem value="VO">VO</MenuItem>
-                  </TextField>
                   <Box sx={{ width: 100, flexShrink: 0, textAlign: "right" }}>
                     {r.type === "custom" ? (
                       <TextField size="small" placeholder="0.00" value={r.rate} onChange={(e) => update(r.key, { rate: e.target.value })} slotProps={{ htmlInput: { inputMode: "decimal", style: { textAlign: "right" } } }} />
@@ -407,10 +393,14 @@ const MultiAddDialog: React.FC<{
                   Then every template and the QS can use them. Each code must be new in that sheet and needs a rate.
                 </Typography>
               </Typography>
-              <TextField select size="small" value={nhfSheet} onChange={(e) => setNhfSheet(e.target.value)} sx={{ minWidth: 240 }} slotProps={{ select: { displayEmpty: true } }}>
-                <MenuItem value="">No, this template only</MenuItem>
-                {sheets.map((s) => <MenuItem key={s.id} value={String(s.id)}>Add to {s.name}</MenuItem>)}
-              </TextField>
+              <SearchSelect
+                fullWidth={false}
+                sx={{ minWidth: 260 }}
+                placeholder="No, this template only"
+                options={sheets.map((s) => ({ value: String(s.id), label: `Add to ${s.name}` }))}
+                value={nhfSheet}
+                onChange={(v) => setNhfSheet(v ?? "")}
+              />
             </Stack>
           </Box>
         )}

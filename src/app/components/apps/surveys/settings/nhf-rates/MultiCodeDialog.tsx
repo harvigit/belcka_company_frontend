@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, MenuItem, Stack, TextField, Tooltip, Typography } from "@mui/material";
+import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, Stack, TextField, Tooltip, Typography } from "@mui/material";
 import { IconPlus, IconTrash, IconX } from "@tabler/icons-react";
 import api from "@/utils/axios";
-import { NhfCode, NhfSheet, apiMessage, uomLabel } from "./types";
+import { uomOptions } from "@/app/components/apps/surveys/shared/units";
+import { SearchSelect } from "@/app/components/apps/surveys/shared/SearchSelect";
+import { NhfCode, NhfSheet, apiMessage } from "./types";
 import { defaultUnit, unitFromText, useUnits } from "@/app/components/apps/surveys/shared/units";
 
 type Row = { key: string; code: string; short_name: string; uom: string; rate: string; element_1: string; err?: string; note?: string; checking?: boolean };
@@ -178,7 +180,7 @@ const MultiCodeDialog: React.FC<{
         <Box sx={{ overflowX: "auto" }}>
           <Box sx={{ minWidth: 900 }}>
             <Stack direction="row" gap={1} sx={{ px: 1, pb: 0.75, borderBottom: 1, borderColor: "divider" }}>
-              {[["#", 28], ["Code *", 150], ["Short name *", 0], ["UOM", 90], ["Base rate (£) *", 120], ["Element 1", 180], ["", 36]].map(([l, w]) => (
+              {[["#", 28], ["Code *", 150], ["Short name *", 0], ["UOM", 130], ["Base rate (£) *", 120], ["Element 1", 180], ["", 36]].map(([l, w]) => (
                 <Typography key={String(l) || "x"} variant="subtitle2" sx={w ? { width: Number(w), flexShrink: 0 } : { flex: 1 }}>{l}</Typography>
               ))}
             </Stack>
@@ -202,9 +204,7 @@ const MultiCodeDialog: React.FC<{
                       slotProps={{ input: { endAdornment: r.checking ? <CircularProgress size={14} /> : undefined } }}
                     />
                     <TextField size="small" sx={{ flex: 1 }} placeholder="e.g. towel rail: renew heated" value={r.short_name} onChange={(e) => update(r.key, { short_name: e.target.value })} onPaste={onPaste(r.key)} onKeyDown={enterNext(i)} />
-                    <TextField select size="small" value={r.uom} onChange={(e) => update(r.key, { uom: e.target.value })} sx={{ width: 90, flexShrink: 0 }}>
-                      {[...new Set([...codes, r.uom])].map((u) => <MenuItem key={u} value={u}>{codes.includes(u) ? uomLabel(u) : `${u} · not in the list`}</MenuItem>)}
-                    </TextField>
+                    <SearchSelect clearable={false} options={uomOptions(codes, r.uom)} value={r.uom} onChange={(v) => v && update(r.key, { uom: v })} fullWidth={false} sx={{ width: 130, flexShrink: 0 }} />
                     <TextField size="small" placeholder="0.00" value={r.rate} onChange={(e) => update(r.key, { rate: e.target.value })} onKeyDown={enterNext(i)} sx={{ width: 120, flexShrink: 0 }} slotProps={{ htmlInput: { inputMode: "decimal" } }} />
                     <TextField size="small" placeholder="Optional" value={r.element_1} onChange={(e) => update(r.key, { element_1: e.target.value })} onKeyDown={enterNext(i)} sx={{ width: 180, flexShrink: 0 }} />
                     <Tooltip title="Remove row"><IconButton size="small" color="error" onClick={() => removeRow(r.key)}><IconTrash size={17} /></IconButton></Tooltip>

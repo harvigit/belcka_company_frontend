@@ -10,7 +10,6 @@ import {
   DialogContent,
   DialogTitle,
   Grid,
-  MenuItem,
   Stack,
   Step,
   StepLabel,
@@ -29,6 +28,7 @@ import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
 import { IconFileSpreadsheet, IconUpload } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
+import { SearchSelect } from "@/app/components/apps/surveys/shared/SearchSelect";
 import CustomTextField from "@/app/components/forms/theme-elements/CustomTextField";
 import { NhfSheet, apiMessage, money, uomLabel } from "./types";
 
@@ -275,59 +275,46 @@ const ImportDialog: React.FC<Props> = ({ open, target, onClose, onImported }) =>
               </Grid>
               <Grid size={{ xs: 12, md: 6 }}>
                 <Typography className="f-14" fontWeight={600} mb={0.5}>Sheet tab</Typography>
-                <CustomTextField
-                  select
-                  fullWidth
+                <SearchSelect
+                  clearable={false}
+                  options={p.sheets.map((s) => ({ value: s, label: s }))}
                   value={sheetName}
-                  onChange={(e: any) => {
-                    setSheetName(e.target.value);
-                    read({ sheet: e.target.value, head: null, map: null });
+                  onChange={(v) => {
+                    if (!v) return;
+                    setSheetName(v);
+                    read({ sheet: v, head: null, map: null });
                   }}
-                >
-                  {p.sheets.map((s) => (
-                    <MenuItem key={s} value={s}>{s}</MenuItem>
-                  ))}
-                </CustomTextField>
+                />
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <Typography className="f-14" fontWeight={600} mb={0.5}>Heading row</Typography>
-                <CustomTextField
-                  select
-                  fullWidth
+                <SearchSelect
+                  clearable={false}
+                  options={p.heading_options.map((o) => ({ value: o.index, label: `Row ${o.index + 1}: ${o.label}` }))}
                   value={headerRow ?? 0}
-                  onChange={(e: any) => {
-                    const h = Number(e.target.value);
+                  onChange={(h) => {
+                    if (h === null) return;
                     setHeaderRow(h);
                     read({ head: h, map: null });
                   }}
-                >
-                  {p.heading_options.map((o) => (
-                    <MenuItem key={o.index} value={o.index}>
-                      Row {o.index + 1}: {o.label}
-                    </MenuItem>
-                  ))}
-                </CustomTextField>
+                />
               </Grid>
               {FIELDS.map((f) => (
                 <Grid key={f.key} size={{ xs: 12, sm: 6 }}>
                   <Typography className="f-14" fontWeight={600} mb={0.5}>
                     {f.label} {f.required && <Box component="span" color="error.main">*</Box>}
                   </Typography>
-                  <CustomTextField
-                    select
-                    fullWidth
-                    value={mapping[f.key] ?? -1}
-                    onChange={(e: any) => {
-                      const next = { ...mapping, [f.key]: Number(e.target.value) };
+                  <SearchSelect
+                    placeholder={f.required ? "– choose –" : "– none –"}
+                    options={p.columns.map((c) => ({ value: c.index, label: c.label }))}
+                    value={(mapping[f.key] ?? -1) >= 0 ? mapping[f.key] : null}
+                    error={f.required && (mapping[f.key] ?? -1) < 0}
+                    onChange={(v) => {
+                      const next = { ...mapping, [f.key]: v ?? -1 };
                       setMapping(next);
                       read({ map: next });
                     }}
-                  >
-                    <MenuItem value={-1}>{f.required ? "– choose –" : "– none –"}</MenuItem>
-                    {p.columns.map((c) => (
-                      <MenuItem key={c.index} value={c.index}>{c.label}</MenuItem>
-                    ))}
-                  </CustomTextField>
+                  />
                 </Grid>
               ))}
             </Grid>
