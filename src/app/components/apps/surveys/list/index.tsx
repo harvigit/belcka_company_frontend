@@ -52,6 +52,7 @@ import SurveySettings from "../settings";
 import { apiMessage } from "../settings/nhf-rates/types";
 import SurveyForm from "./SurveyForm";
 import { AssignDialog } from "./dialogs";
+import { ClientApprovalDialog } from "../detail/client-approval";
 import { STATUS_META, SurveyOptions, SurveyRow, longDate } from "./types";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import SearchField from "@/app/components/apps/surveys/shared/SearchField";
@@ -103,6 +104,7 @@ const SurveyList: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [formFor, setFormFor] = useState<{ id: number | null } | null>(null);
   const [assignFor, setAssignFor] = useState<SurveyRow | null>(null);
+  const [clientFor, setClientFor] = useState<number | null>(null);
   const [toDelete, setToDelete] = useState<SurveyRow | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -281,7 +283,7 @@ const SurveyList: React.FC = () => {
 
   const hasFilters = !!(searchTerm.trim() || filters.project_id || filters.surveyor_id || tile !== "all");
 
-  // The ⋮ menu's first item. Review steps open the survey's QS pricing tab; variations and the client approval open the survey page.
+  // The ⋮ menu's first item. Review steps open the survey's QS pricing tab, Mark client approved opens its popup here, a variation opens the survey page.
   const runNext = async (row: SurveyRow) => {
     const next = row.next_step;
     if (!next) return;
@@ -294,6 +296,7 @@ const SurveyList: React.FC = () => {
       }
       router.push(`/apps/surveys/view/${row.id}?tab=qs`);
     } else if (next.kind === "continue_review") router.push(`/apps/surveys/view/${row.id}?tab=qs`);
+    else if (next.kind === "client_approval") setClientFor(row.id);
     else openSurvey(row.id);
   };
 
@@ -435,6 +438,14 @@ const SurveyList: React.FC = () => {
         onClose={() => setFormFor(null)}
         onSaved={() => {
           setFormFor(null);
+          refresh();
+        }}
+      />
+      <ClientApprovalDialog
+        surveyId={clientFor}
+        onClose={() => setClientFor(null)}
+        onSaved={() => {
+          setClientFor(null);
           refresh();
         }}
       />

@@ -540,7 +540,13 @@ const LineDialog: React.FC<{
 };
 
 // ---------- the tab ----------
-const QsPricing: React.FC<{ surveyId: number; ins: InspectionData | null; onChanged: () => void }> = ({ surveyId, ins, onChanged }) => {
+const QsPricing: React.FC<{ surveyId: number; ins: InspectionData | null; onChanged: () => void; awaitingClient: boolean; onMarkClient: () => void }> = ({
+  surveyId,
+  ins,
+  onChanged,
+  awaitingClient,
+  onMarkClient,
+}) => {
   const [d, setD] = useState<QsDetail | null>(null);
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
@@ -642,6 +648,11 @@ const QsPricing: React.FC<{ surveyId: number; ins: InspectionData | null; onChan
             {d.can_reopen && (
               <Button variant="outlined" startIcon={<IconArrowsExchange size={16} />} disabled={busy} onClick={() => setAsk("reopen")}>
                 Reopen review
+              </Button>
+            )}
+            {s.status === "completed" && awaitingClient && (
+              <Button variant="contained" color="success" startIcon={<IconCheck size={16} />} onClick={onMarkClient}>
+                Mark client approved
               </Button>
             )}
             {d.can_start && (

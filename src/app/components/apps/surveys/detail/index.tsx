@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Box, Button, CardContent, CircularProgress, Grid, IconButton, Stack, Tab, Tabs, Tooltip, Typography } from "@mui/material";
-import { IconArrowLeft, IconCurrencyPound, IconEdit } from "@tabler/icons-react";
+import { IconArrowLeft, IconCheck, IconCurrencyPound, IconEdit } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
 import BlankCard from "@/app/components/shared/BlankCard";
@@ -15,6 +15,7 @@ import { InspectionData, STATUS_META, SurveyDetail, SurveyOptions } from "../lis
 import { HistoryTab, InspectionTab, OverviewTab, PropertyDetailTab } from "./tabs";
 import QsPricing from "./qs-pricing";
 import { DocViewer, DocumentsTab } from "./documents";
+import { ClientApprovalDialog } from "./client-approval";
 import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import StatusStepper from "./StatusStepper";
@@ -41,6 +42,7 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
   const [editOpen, setEditOpen] = useState(false);
   const [openVariations, setOpenVariations] = useState(false);
   const [doc, setDoc] = useState<{ kind: "report" | "sow"; version: number } | null>(null);
+  const [markClient, setMarkClient] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -156,6 +158,11 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
                   Continue QS review
                 </Button>
               )}
+              {s.client_approval && !s.client_approval.approved && (
+                <Button variant="contained" color="success" startIcon={<IconCheck size={16} />} onClick={() => setMarkClient(true)}>
+                  Mark client approved
+                </Button>
+              )}
               {s.editable && (
                 <Button variant="contained" startIcon={<IconEdit size={16} />} onClick={() => setEditOpen(true)}>
                   Edit survey
@@ -210,16 +217,27 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
         </Tabs>
 
         <Box pt={3}>
-          {tab === "overview" && <OverviewTab s={s} ins={ins} onTab={setTab} openVariations={openVariations} onDoc={(kind, version) => setDoc({ kind, version })} />}
+          {tab === "overview" && <OverviewTab s={s} ins={ins} onTab={setTab} openVariations={openVariations} onDoc={(kind, version) => setDoc({ kind, version })} onMarkClient={() => setMarkClient(true)} onChanged={load} />}
           {tab === "pd" && <PropertyDetailTab s={s} aiEnabled={!!options?.ai_enabled} onChanged={load} />}
           {tab === "ins" && <InspectionTab s={s} ins={ins} />}
-          {tab === "qs" && manage && <QsPricing surveyId={s.id} ins={ins} onChanged={load} />}
+          {tab === "qs" && manage && <QsPricing surveyId={s.id} ins={ins} onChanged={load} awaitingClient={!!s.client_approval && !s.client_approval.approved} onMarkClient={() => setMarkClient(true)} />}
           {tab === "docs" && manage && <DocumentsTab s={s} onChanged={load} />}
           {tab === "history" && <HistoryTab s={s} />}
         </Box>
       </CardContent>
 
       {manage && <DocViewer surveyId={s.id} reference={s.reference} doc={doc} onClose={() => setDoc(null)} />}
+      {manage && (
+        <ClientApprovalDialog
+          surveyId={markClient ? s.id : null}
+          info={{ reference: s.reference, sowVersion: s.scope?.initial.sow?.version ?? null, total: s.scope?.initial.total ?? null }}
+          onClose={() => setMarkClient(false)}
+          onSaved={() => {
+            setMarkClient(false);
+            load();
+          }}
+        />
+      )}
 
       <SurveyForm
         open={editOpen}

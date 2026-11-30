@@ -40,6 +40,7 @@ import {
 } from "../list/types";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import { ScopeOfWorksCard } from "./scope";
+import { ClientApprovalLine } from "./client-approval";
 import { WARN_TEXT } from "@/app/components/apps/surveys/shared/colors";
 
 const qtyText = (qty: number | null, unit: string | null) => (qty === null ? "–" : `${qty.toLocaleString("en-GB")} ${uomLabel(unit)}`);
@@ -82,7 +83,9 @@ export const OverviewTab: React.FC<{
   onTab: (t: string) => void;
   openVariations: boolean;
   onDoc: (kind: "report" | "sow", version: number) => void;
-}> = ({ s, ins, onTab, openVariations, onDoc }) => {
+  onMarkClient: () => void;
+  onChanged: () => void;
+}> = ({ s, ins, onTab, openVariations, onDoc, onMarkClient, onChanged }) => {
   const workCols: Column<InsWork & { id: number }>[] = [
     { header: "Area / element", render: (w) => <Where room={w.room} path={w.path} element={w.element} /> },
     {
@@ -186,18 +189,7 @@ export const OverviewTab: React.FC<{
               </Field>
               {s.client_approval && (
                 <Field label="Client approval" full>
-                  {s.client_approval.approved ? (
-                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-                      <Chip size="small" color="success" label={`Client approved · ${longDate(s.client_approval.approved_on)}`} />
-                      <Typography variant="caption" color="textSecondary">
-                        {[s.client_approval.approved_by_name && `by ${s.client_approval.approved_by_name}`, s.client_approval.note && `“${s.client_approval.note}”`, s.client_approval.recorded_by && `recorded by ${s.client_approval.recorded_by}`]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </Typography>
-                    </Stack>
-                  ) : (
-                    <Chip size="small" color="warning" variant="outlined" label="Awaiting client" />
-                  )}
+                  <ClientApprovalLine s={s} manage={s.access.manage} onMark={onMarkClient} onChanged={onChanged} />
                 </Field>
               )}
             </Grid>
