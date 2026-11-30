@@ -488,7 +488,7 @@ const DriversPage: React.FC = () => {
                                                 open.licence.checked_by ? (
                                                     <React.Fragment key="c">
                                                         {formatDate(open.licence.checked_on)} ·{' '}
-                                                        <PersonInline name={open.licence.checked_by} />
+                                                        <PersonInline name={open.licence.checked_by} image={open.licence.checked_by_image} />
                                                     </React.Fragment>
                                                 ) : (
                                                     formatDate(open.licence.checked_on)

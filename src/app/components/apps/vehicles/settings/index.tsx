@@ -251,7 +251,7 @@ const SettingsPage: React.FC = () => {
 
                 <Divider />
 
-                <Section
+                <Section    
                     title="Onboarding types"
                     subtitle="Each type has its own list of steps. When a vehicle is given to a person, the list for its type starts: Manager for management cars, Driver for the rest."
                     actions={

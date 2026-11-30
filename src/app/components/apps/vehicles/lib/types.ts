@@ -75,6 +75,8 @@ export interface DriverLicence {
     checked_on: string;
     valid_until: string;
     checked_by: string;
+    // photo of the company member whose name is in checked_by, when it matches one
+    checked_by_image?: string | null;
     // DVLA check code or other ref; licence image is not stored
     reference: string;
 }
