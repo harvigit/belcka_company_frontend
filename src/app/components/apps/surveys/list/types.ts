@@ -37,6 +37,29 @@ export type PropertyDetail = {
   uploaded_at?: string | null;
 };
 
+/** One variation in the Scope of Works (office). */
+export type ScopeVariation = {
+  id: number;
+  number: number;
+  label: string;
+  title: string;
+  description: string;
+  status: "draft" | "surveyor" | "review" | "approved";
+  status_label: string;
+  surveyor: string;
+  items: number;
+  /** priced once the QS reviews it */
+  priced: boolean;
+  total: number;
+  checked: { done: number; total: number };
+  to_price: number;
+  can_recall: boolean;
+  /** approved only: whether the client's approval is recorded */
+  client_approved: boolean | null;
+  at: string;
+  areas: { room: string; summary: string; items: number; value: number }[];
+};
+
 export type ScopeOfWorks = {
   initial: {
     total: number;
@@ -45,7 +68,7 @@ export type ScopeOfWorks = {
     sow: { version: number; issued_at: string } | null;
     report: { version: number; issued_at: string } | null;
   };
-  variations: { id: number; number: number; label: string; title: string; status: string; items: number; total: number | null; at: string }[];
+  variations: ScopeVariation[];
   totals: { vos_total: number; vos_approved: number; current: number };
 };
 
