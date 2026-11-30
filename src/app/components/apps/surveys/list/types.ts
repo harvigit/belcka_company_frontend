@@ -37,6 +37,18 @@ export type PropertyDetail = {
   uploaded_at?: string | null;
 };
 
+export type ScopeOfWorks = {
+  initial: {
+    total: number;
+    items: number;
+    areas: { room: string; summary: string; items: number; value: number }[];
+    sow: { version: number; issued_at: string } | null;
+    report: { version: number; issued_at: string } | null;
+  };
+  variations: { id: number; number: number; label: string; title: string; status: string; items: number; total: number | null; at: string }[];
+  totals: { vos_total: number; vos_approved: number; current: number };
+};
+
 export type SurveyDetail = {
   id: number;
   reference: string;
@@ -58,6 +70,26 @@ export type SurveyDetail = {
   status: SurveyStatus;
   status_label: string;
   editable: boolean;
+  /** true for the office (admin or Surveys "Web"); a surveyor on the web only views */
+  access: { manage: boolean };
+  /** only once the survey is completed */
+  client_approval:
+    | { approved: false }
+    | {
+        approved: true;
+        approved_on: string | null;
+        approved_by_name: string | null;
+        note: string | null;
+        file_name: string | null;
+        file_url: string | null;
+        document_version: number | null;
+        recorded_by: string | null;
+        recorded_at: string;
+      }
+    | null;
+  open_variation: { id: number; label: string; status: string } | null;
+  /** office only: Initial Scope and variations with their values */
+  scope: ScopeOfWorks | null;
   rooms: string[];
   counts: { rooms: number; groups: number; elements: number };
   property_detail: PropertyDetail | null;

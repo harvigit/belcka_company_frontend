@@ -10,11 +10,15 @@ import {
   Paper,
   Stack,
   Switch,
-  Tooltip,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
   Typography,
 } from "@mui/material";
 import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
-import { IconChevronDown, IconChevronRight, IconDoor, IconFolder, IconRefresh, IconTrash, IconUpload } from "@tabler/icons-react";
+import { IconCheck, IconDoor, IconEye, IconFolder, IconListDetails, IconRefresh, IconTrash, IconUpload } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
 import { PhotoThumbs, DriverName } from "@/app/components/apps/vehicles/shared";
@@ -28,7 +32,6 @@ import {
   InsWork,
   InspectionData,
   PdUpload,
-  RESULT_META,
   STATUS_META,
   SurveyDetail,
   SurveyPhoto,
@@ -36,6 +39,7 @@ import {
   longDate,
 } from "../list/types";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
+import { ScopeOfWorksCard } from "./scope";
 import { WARN_TEXT } from "@/app/components/apps/surveys/shared/colors";
 
 const qtyText = (qty: number | null, unit: string | null) => (qty === null ? "–" : `${qty.toLocaleString("en-GB")} ${uomLabel(unit)}`);
@@ -72,7 +76,7 @@ const Where: React.FC<{ room: string; path: string[]; element: string }> = ({ ro
 );
 
 // ---------- Overview ----------
-export const OverviewTab: React.FC<{ s: SurveyDetail; ins: InspectionData | null; onTab: (t: string) => void }> = ({ s, ins, onTab }) => {
+export const OverviewTab: React.FC<{ s: SurveyDetail; ins: InspectionData | null; onTab: (t: string) => void; openVariations: boolean }> = ({ s, ins, onTab, openVariations }) => {
   const workCols: Column<InsWork & { id: number }>[] = [
     { header: "Area / element", render: (w) => <Where room={w.room} path={w.path} element={w.element} /> },
     {
@@ -129,6 +133,7 @@ export const OverviewTab: React.FC<{ s: SurveyDetail; ins: InspectionData | null
             </Typography>
             <Grid container spacing={2}>
               <Field label="Reference">{s.reference}</Field>
+              <Field label="Title">{s.title}</Field>
               <Field label="Status">
                 <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                   <Chip size="small" color={STATUS_META[s.status].color} label={s.status_label} />
@@ -173,6 +178,22 @@ export const OverviewTab: React.FC<{ s: SurveyDetail; ins: InspectionData | null
                   {s.notes || "–"}
                 </Typography>
               </Field>
+              {s.client_approval && (
+                <Field label="Client approval" full>
+                  {s.client_approval.approved ? (
+                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                      <Chip size="small" color="success" label={`Client approved · ${longDate(s.client_approval.approved_on)}`} />
+                      <Typography variant="caption" color="textSecondary">
+                        {[s.client_approval.approved_by_name && `by ${s.client_approval.approved_by_name}`, s.client_approval.note && `“${s.client_approval.note}”`, s.client_approval.recorded_by && `recorded by ${s.client_approval.recorded_by}`]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </Typography>
+                    </Stack>
+                  ) : (
+                    <Chip size="small" color="warning" variant="outlined" label="Awaiting client" />
+                  )}
+                </Field>
+              )}
             </Grid>
           </Card>
         </Grid>
@@ -235,6 +256,8 @@ export const OverviewTab: React.FC<{ s: SurveyDetail; ins: InspectionData | null
         </Grid>
       </Grid>
 
+      {s.scope && <ScopeOfWorksCard s={s} scope={s.scope} openAll={openVariations} onTab={onTab} />}
+
       <Section title="Works to cost" subtitle="Everything the surveyor marked as Work needed. The QS prices these.">
         <RecordTable
           columns={workCols}
@@ -254,6 +277,7 @@ export const OverviewTab: React.FC<{ s: SurveyDetail; ins: InspectionData | null
 
 // ---------- Property detail ----------
 export const PropertyDetailTab: React.FC<{ s: SurveyDetail; aiEnabled: boolean; onChanged: () => void }> = ({ s, aiEnabled, onChanged }) => {
+  const manage = s.access.manage;
   const pd = s.property_detail;
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -338,6 +362,16 @@ export const PropertyDetailTab: React.FC<{ s: SurveyDetail; aiEnabled: boolean; 
       </Card>
     );
 
+  if (!pd && !manage)
+    return (
+      <Paper variant="outlined" sx={{ p: 4, borderRadius: 2, borderStyle: "dashed", textAlign: "center" }}>
+        <Typography fontWeight={600}>Property details are not shown for this survey.</Typography>
+        <Typography color="textSecondary" className="f-14">
+          Go straight to the inspection.
+        </Typography>
+      </Paper>
+    );
+
   if (!pd)
     return (
       <Paper variant="outlined" sx={{ p: 4, borderRadius: 2, borderStyle: "dashed", textAlign: "center" }}>
@@ -362,6 +396,7 @@ export const PropertyDetailTab: React.FC<{ s: SurveyDetail; aiEnabled: boolean; 
           status={pd.ai_status}
           details={pd.details}
           actions={
+            manage && (
             <>
               {pd.ai_status !== "done" && aiEnabled && (
                 <Button size="small" variant="outlined" startIcon={<IconRefresh size={16} />} onClick={readAgain}>
@@ -375,8 +410,10 @@ export const PropertyDetailTab: React.FC<{ s: SurveyDetail; aiEnabled: boolean; 
                 Remove
               </Button>
             </>
+            )
           }
         />
+        {manage && (
         <Stack direction="row" spacing={1.5} alignItems="center" mt={1.5}>
           <Switch checked={pd.shared} disabled={saving} onChange={(e) => share(e.target.checked)} />
           <Box>
@@ -388,6 +425,7 @@ export const PropertyDetailTab: React.FC<{ s: SurveyDetail; aiEnabled: boolean; 
             </Typography>
           </Box>
         </Stack>
+        )}
         {pd.uploaded_by && (
           <Typography variant="caption" color="textSecondary" display="block" mt={1}>
             Uploaded by {pd.uploaded_by} · {dateTime(pd.uploaded_at)}
@@ -427,99 +465,87 @@ export const PropertyDetailTab: React.FC<{ s: SurveyDetail; aiEnabled: boolean; 
 };
 
 // ---------- Inspection ----------
-const ElementRow: React.FC<{ e: InsItem; depth: number }> = ({ e, depth }) => {
-  const m = RESULT_META[e.result];
-  const photos = e.photos;
-  return (
-    <Box sx={{ pl: 2 + depth * 2.5, pr: 2, py: 1.25, borderTop: "1px solid", borderColor: "grey.100" }}>
-      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-        <Typography className="f-14" fontWeight={600}>
-          {e.name}
+// ---------- Inspection (view only): one table per area, same columns everywhere, filters on top ----------
+type InsKey = "work" | "none" | "na" | "pending";
+const INS_RESULT: Record<InsKey, { label: string; color: string }> = {
+  work: { label: "Work needed", color: "#2563eb" },
+  none: { label: "No works", color: "#13A574" },
+  na: { label: "Not accessible", color: "#b45309" },
+  pending: { label: "Not inspected", color: "#94a3b8" },
+};
+const Dot: React.FC<{ k: InsKey }> = ({ k }) => (
+  <Box
+    component="span"
+    sx={{ width: 8, height: 8, borderRadius: "50%", display: "inline-block", flexShrink: 0, ...(k === "pending" ? { border: "1.5px solid #94a3b8", bgcolor: "#fff" } : { bgcolor: k === "na" ? "#f59e0b" : INS_RESULT[k].color }) }}
+  />
+);
+const ResultPill: React.FC<{ k: InsKey }> = ({ k }) => (
+  <Stack direction="row" alignItems="center" gap={0.75} sx={{ color: INS_RESULT[k].color }}>
+    <Dot k={k} />
+    <Typography className="f-14" fontWeight={600} noWrap>
+      {INS_RESULT[k].label}
+    </Typography>
+  </Stack>
+);
+
+const InsRow: React.FC<{ e: InsItem }> = ({ e }) => {
+  const k = e.result as InsKey;
+  const sameName = !!e.work?.name && e.work.name.trim().toLowerCase() === e.name.trim().toLowerCase();
+  let what: React.ReactNode = <Muted>–</Muted>;
+  if (k === "work" && e.work)
+    what = (
+      <Box>
+        <Typography className="f-14">
+          {!sameName && <b>{e.work.name} </b>}
+          <b>{qtyText(e.work.qty, e.work.unit)}</b>
         </Typography>
-        {e.code && (
-          <Typography variant="caption" sx={{ px: 0.75, py: 0.1, borderRadius: 1, backgroundColor: "grey.100", fontWeight: 600 }}>
-            {e.code}
-          </Typography>
-        )}
-        {e.added_on_site && <Chip size="small" variant="outlined" label={`Added on site${e.ai_suggested ? " · AI" : ""}`} sx={{ height: 20 }} />}
-        <Chip size="small" color={m.color} variant={e.result === "pending" ? "outlined" : "filled"} label={m.label} sx={{ ml: "auto !important" }} />
-      </Stack>
-      {e.result === "work" && e.work && (
-        <Box mt={0.75}>
-          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-            <Typography className="f-14">
-              <b>{e.work.name}</b> · {qtyText(e.work.qty, e.work.unit)}
-            </Typography>
-            {!!e.work.also_rooms.length && (
-              <Typography variant="caption" color="textSecondary">
-                Also in {e.work.also_rooms.join(", ")}
-              </Typography>
-            )}
-          </Stack>
-          {e.work.note && (
-            <Typography variant="body2" color="textSecondary" mt={0.25}>
-              “{e.work.note}”
+        {!!e.work.also_rooms.length && <Typography variant="caption" color="textSecondary" display="block">Also in {e.work.also_rooms.join(", ")}</Typography>}
+        {e.work.note && <Typography variant="caption" color="textSecondary" display="block">“{e.work.note}”</Typography>}
+      </Box>
+    );
+  if (k === "na")
+    what = (
+      <Box>
+        <Typography className="f-14" fontWeight={600}>{e.na_reason || "No reason given"}</Typography>
+        {e.note && <Typography variant="caption" color="textSecondary" display="block">“{e.note}”</Typography>}
+      </Box>
+    );
+  if (k === "none" && e.note) what = <Typography variant="caption" color="textSecondary">“{e.note}”</Typography>;
+  if (k === "pending") what = <Muted>Not checked yet</Muted>;
+  return (
+    <TableRow sx={{ verticalAlign: "top" }}>
+      <TableCell>
+        <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+          <Typography className="f-14" fontWeight={600}>{e.name}</Typography>
+          {e.code && (
+            <Typography variant="caption" sx={{ px: 0.75, py: 0.1, borderRadius: 1, border: "1px solid", borderColor: "divider", bgcolor: "grey.50", fontWeight: 600, fontFamily: "monospace" }}>
+              {e.code}
             </Typography>
           )}
-        </Box>
-      )}
-      {e.result === "na" && (
-        <Typography className="f-14" mt={0.5}>
-          Reason: <b>{e.na_reason}</b>
-          {e.note ? <Muted> · “{e.note}”</Muted> : null}
-        </Typography>
-      )}
-      {e.result === "none" && e.note && (
-        <Typography variant="body2" color="textSecondary" mt={0.5}>
-          “{e.note}”
-        </Typography>
-      )}
-      {!!photos.length && (
-        <Box mt={1}>
-          <PhotoThumbs photos={urls(photos)} size={56} />
-        </Box>
-      )}
-    </Box>
+        </Stack>
+        {e.added_on_site && <Chip size="small" variant="outlined" color="warning" label={`Added on site${e.ai_suggested ? " · AI" : ""}`} sx={{ height: 20, mt: 0.5 }} />}
+      </TableCell>
+      <TableCell><ResultPill k={k} /></TableCell>
+      <TableCell>{what}</TableCell>
+      <TableCell>{e.photos.length ? <PhotoThumbs photos={urls(e.photos)} size={34} /> : <Muted>–</Muted>}</TableCell>
+    </TableRow>
   );
 };
 
-const GroupBlock: React.FC<{ g: InsNode; depth: number }> = ({ g, depth }) => {
-  const [open, setOpen] = useState(true);
-  if (!g.total) return null;
-  return (
-    <Box>
-      <Stack
-        direction="row"
-        spacing={1}
-        alignItems="center"
-        onClick={() => setOpen(!open)}
-        sx={{ pl: 2 + depth * 2.5, pr: 2, py: 1, cursor: "pointer", borderTop: "1px solid", borderColor: "grey.100", backgroundColor: "grey.50" }}
-      >
-        {open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
-        <IconFolder size={15} />
-        <Typography className="f-14" fontWeight={600}>
-          {g.name}
-        </Typography>
-        <Typography variant="caption" color={g.inspected >= g.total ? "success.main" : "textSecondary"} sx={{ ml: "auto !important" }}>
-          {g.inspected} / {g.total}
-        </Typography>
+const GroupHead: React.FC<{ icon: React.ReactNode; label: React.ReactNode; count?: string }> = ({ icon, label, count }) => (
+  <TableRow>
+    <TableCell colSpan={4} sx={{ bgcolor: "#f8fafc", py: 0.75 }}>
+      <Stack direction="row" alignItems="center" gap={1} sx={{ color: "text.secondary" }}>
+        {icon}
+        <Typography variant="caption" fontWeight={600} sx={{ flex: 1 }}>{label}</Typography>
+        {count && <Typography variant="caption" color="textSecondary">{count}</Typography>}
       </Stack>
-      {open && (
-        <>
-          {g.elements.map((e) => (
-            <ElementRow key={e.id} e={e} depth={depth + 1} />
-          ))}
-          {g.groups.map((c) => (
-            <GroupBlock key={c.id} g={c} depth={depth + 1} />
-          ))}
-        </>
-      )}
-    </Box>
-  );
-};
+    </TableCell>
+  </TableRow>
+);
 
 export const InspectionTab: React.FC<{ s: SurveyDetail; ins: InspectionData | null }> = ({ s, ins }) => {
-  const [filter, setFilter] = useState<"all" | "work" | "na" | "pending">("all");
+  const [filter, setFilter] = useState<"all" | InsKey>("all");
   if (!ins) return <LinearProgress />;
   if (!ins.tree.length)
     return (
@@ -527,77 +553,101 @@ export const InspectionTab: React.FC<{ s: SurveyDetail; ins: InspectionData | nu
         <Typography color="textSecondary">No areas on this survey.</Typography>
       </Paper>
     );
-  // keep the tree, drop elements that do not match the filter
-  const keep = (e: InsItem) => filter === "all" || e.result === filter;
-  const prune = (n: InsNode): InsNode => {
-    const groups = n.groups.map(prune).filter((g) => g.elements.length || g.groups.length);
-    return { ...n, elements: n.elements.filter(keep), groups };
+  const count = (k: "all" | InsKey) => (k === "all" ? ins.progress.total : ins.summary[k]);
+  const vis = (e: InsItem) => filter === "all" || e.result === filter;
+  // group rows: each group with its full path, only when it has elements that pass the filter
+  const groupRows = (g: InsNode, path: string[]): React.ReactNode[] => {
+    const p = [...path, g.name];
+    const own = g.elements.filter(vis);
+    const rows: React.ReactNode[] = [];
+    if (own.length) {
+      rows.push(<GroupHead key={`g${g.id}`} icon={<IconFolder size={14} />} label={p.join(" › ")} count={`${g.inspected} / ${g.total}`} />);
+      own.forEach((e) => rows.push(<InsRow key={e.id} e={e} />));
+    }
+    g.groups.forEach((c) => rows.push(...groupRows(c, p)));
+    return rows;
   };
-  const rooms = ins.tree.map(prune);
-  const shown = rooms.filter((r) => filter === "all" || r.elements.length || r.groups.length);
+  const cards = ins.tree
+    .map((r) => {
+      const top = r.elements.filter(vis);
+      const groups = r.groups.flatMap((g) => groupRows(g, []));
+      if (!top.length && !groups.length) return null;
+      const full = r.total > 0 && r.inspected >= r.total;
+      const pct = r.total ? Math.round((r.inspected / r.total) * 100) : 0;
+      return (
+        <Paper key={r.id} variant="outlined" sx={{ borderRadius: 2, overflow: "hidden" }}>
+          <Stack direction="row" spacing={1.5} alignItems="center" sx={{ px: 2, py: 1.5 }}>
+            <Box sx={{ width: 28, height: 28, borderRadius: "50%", display: "grid", placeItems: "center", color: full ? "success.main" : "primary.main", bgcolor: full ? "#E6FFFA" : "primary.light" }}>
+              {full ? <IconCheck size={15} /> : <IconDoor size={15} />}
+            </Box>
+            <Typography variant="h6" fontWeight={700} fontSize={16}>{r.name}</Typography>
+            {r.added_on_site && <Chip size="small" variant="outlined" color="warning" label="Added on site" sx={{ height: 20 }} />}
+            <Stack direction="row" alignItems="center" gap={1.25} sx={{ ml: "auto !important" }}>
+              <LinearProgress variant="determinate" value={pct} color="success" sx={{ width: 80, height: 6, borderRadius: 3, bgcolor: "grey.200" }} />
+              <Typography variant="caption" color="textSecondary" noWrap>{r.inspected} of {r.total} inspected</Typography>
+            </Stack>
+          </Stack>
+          <Table size="small" sx={{ tableLayout: "fixed", "& td": { fontSize: 14 } }}>
+            <colgroup>
+              <col style={{ width: "30%" }} />
+              <col style={{ width: 150 }} />
+              <col />
+              <col style={{ width: 140 }} />
+            </colgroup>
+            <TableHead>
+              <TableRow>
+                {["Element", "Result", "What was recorded", "Photos"].map((h) => (
+                  <TableCell key={h} sx={{ fontWeight: 600, color: "text.secondary", fontSize: 12, textTransform: "uppercase", letterSpacing: ".04em" }}>{h}</TableCell>
+                ))}
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {!!top.length && !!r.groups.length && <GroupHead icon={<IconListDetails size={14} />} label="In the area" />}
+              {top.map((e) => <InsRow key={e.id} e={e} />)}
+              {groups}
+            </TableBody>
+          </Table>
+        </Paper>
+      );
+    })
+    .filter(Boolean);
+  const who = s.surveyor?.name ?? "the surveyor";
   return (
     <Stack spacing={2}>
-      {(s.status === "draft" || s.status === "assigned") && (
-        <Alert severity="info">The surveyor has not started this survey yet. Results appear here as they inspect in the app.</Alert>
-      )}
-      <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-        {(
-          [
-            ["all", `All · ${ins.progress.total}`],
-            ["work", `Work needed · ${ins.summary.work}`],
-            ["na", `Not accessible · ${ins.summary.na}`],
-            ["pending", `Not inspected · ${ins.summary.pending}`],
-          ] as const
-        ).map(([k, l]) => (
-          <Chip key={k} label={l} clickable color={filter === k ? "primary" : "default"} variant={filter === k ? "filled" : "outlined"} onClick={() => setFilter(k)} />
-        ))}
-      </Stack>
-      {shown.map((r, i) => {
-        const full = r.total > 0 && r.inspected >= r.total;
-        return (
-          <Paper key={r.id} variant="outlined" sx={{ borderRadius: 2, overflow: "hidden" }}>
-            <Stack direction="row" spacing={1.5} alignItems="center" sx={{ px: 2, py: 1.5 }}>
-              <Box
-                sx={{
-                  width: 28,
-                  height: 28,
-                  borderRadius: "50%",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: full ? "#fff" : "primary.main",
-                  backgroundColor: full ? "success.main" : "primary.light",
-                }}
+      <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+        <Stack direction="row" gap={1.25} alignItems="flex-start" sx={{ p: 1.25, borderRadius: 1.5, bgcolor: "#f8fafc", color: "text.secondary" }}>
+          <IconEye size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+          <Typography className="f-14">
+            <b style={{ color: "#2A3547" }}>View only.</b> This is what {who} recorded in the app. Nothing can be changed here
+            {s.access.manage ? " – prices are set on QS pricing." : "."}
+            {(s.status === "draft" || s.status === "assigned") && " The surveyor has not started yet; results appear here as they inspect."}
+          </Typography>
+        </Stack>
+        <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" mt={1.5}>
+          <Typography variant="caption" fontWeight={700} color="textSecondary" sx={{ textTransform: "uppercase", letterSpacing: ".04em", mr: 0.5 }}>Show</Typography>
+          {(["all", "work", "none", "na", "pending"] as const).map((k) => {
+            const n = count(k);
+            const on = filter === k;
+            return (
+              <Button
+                key={k}
+                size="small"
+                variant="outlined"
+                disabled={k !== "all" && !n}
+                onClick={() => setFilter(k)}
+                sx={{ borderRadius: 99, textTransform: "none", fontWeight: 600, gap: 0.75, color: on ? "primary.main" : "text.primary", borderColor: on ? "primary.main" : "divider", bgcolor: on ? "primary.light" : "#fff" }}
               >
-                <IconDoor size={15} />
-              </Box>
-              <Typography variant="h6" fontWeight={700} fontSize={16}>
-                {r.name}
-              </Typography>
-              {r.added_on_site && <Chip size="small" variant="outlined" label="Added on site" sx={{ height: 20 }} />}
-              <Tooltip title="Elements inspected">
-                <Typography className="f-14" color={full ? "success.main" : "textSecondary"} sx={{ ml: "auto !important" }}>
-                  {r.inspected} of {r.total} inspected
-                </Typography>
-              </Tooltip>
-            </Stack>
-            {r.elements.map((e) => (
-              <ElementRow key={e.id} e={e} depth={0} />
-            ))}
-            {r.groups.map((g) => (
-              <GroupBlock key={g.id} g={g} depth={0} />
-            ))}
-            {!r.elements.length && !r.groups.length && (
-              <Typography className="f-14" color="textSecondary" sx={{ px: 2, pb: 1.5 }}>
-                No elements.
-              </Typography>
-            )}
-          </Paper>
-        );
-      })}
-      {!shown.length && (
+                {k !== "all" && <Dot k={k} />}
+                {k === "all" ? "All" : INS_RESULT[k].label}
+                <Box component="span" sx={{ px: 0.9, borderRadius: 99, bgcolor: on ? "#fff" : "grey.100", fontSize: 12 }}>{n}</Box>
+              </Button>
+            );
+          })}
+        </Stack>
+      </Paper>
+      {cards.length ? cards : (
         <Paper variant="outlined" sx={{ p: 3, borderRadius: 2, borderStyle: "dashed", textAlign: "center" }}>
-          <Typography color="textSecondary">No elements match this filter.</Typography>
+          <Typography color="textSecondary">No elements with this result.</Typography>
         </Paper>
       )}
     </Stack>

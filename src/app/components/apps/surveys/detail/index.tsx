@@ -3,31 +3,32 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Box, Button, CardContent, CircularProgress, Grid, IconButton, Stack, Tab, Tabs, Tooltip, Typography } from "@mui/material";
-import { IconArrowLeft, IconEdit, IconTrash, IconUsers } from "@tabler/icons-react";
+import { IconArrowLeft, IconCurrencyPound, IconEdit } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
 import BlankCard from "@/app/components/shared/BlankCard";
 import { StatTile } from "@/app/components/apps/vehicles/detail/common";
-import ConfirmDialog from "@/app/components/apps/inventory-new/shared/ConfirmDialog";
 import { apiMessage } from "../settings/nhf-rates/types";
 import SurveyForm from "../list/SurveyForm";
-import { AssignDialog } from "../list/dialogs";
-import { InspectionData, STATUS_META, SurveyDetail, SurveyOptions, SurveyRow, SurveyStatus } from "../list/types";
+
+import { InspectionData, STATUS_META, SurveyDetail, SurveyOptions } from "../list/types";
 import { HistoryTab, InspectionTab, OverviewTab, PropertyDetailTab } from "./tabs";
 import QsPricingTab from "./qs-tab";
 import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import StatusStepper from "./StatusStepper";
+import { TotalsCards } from "./scope";
 
 const TABS = [
   { value: "overview", label: "Overview" },
   { value: "pd", label: "Property detail" },
   { value: "ins", label: "Inspection" },
-  { value: "qs", label: "QS pricing" },
+  { value: "qs", label: "QS pricing", office: true },
   { value: "history", label: "History" },
 ];
 
-// Survey page (Admin): status, what the surveyor recorded, property detail and history.
+// Survey page, the same as the demo: header with the next action, status steps, totals, then the tabs.
+// The office (admin or Surveys "Web") manages; a surveyor who opens the web sees their survey without prices, view only.
 const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
   const router = useRouter();
   const [s, setS] = useState<SurveyDetail | null>(null);
@@ -36,9 +37,7 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
   const [missing, setMissing] = useState(false);
   const [tab, setTab] = useState("overview");
   const [editOpen, setEditOpen] = useState(false);
-  const [assignOpen, setAssignOpen] = useState(false);
-  const [askDelete, setAskDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [openVariations, setOpenVariations] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -66,17 +65,17 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
     loadOptions();
   }, [surveyId, load, loadOptions]);
 
-  const remove = async () => {
-    if (!s) return;
-    setDeleting(true);
-    try {
-      const res = await api.delete(`surveys/${s.id}`);
-      toast.success(res.data.message);
-      router.push("/apps/surveys/list");
-    } catch (e) {
-      toast.error(apiMessage(e, "Could not delete the survey."));
-      setDeleting(false);
+  // Start review moves the survey to QS review; both open the QS screen (it moves into the QS pricing tab in step 4)
+  const qsReview = async (start: boolean) => {
+    if (start) {
+      try {
+        await api.post(`survey-qs/${surveyId}/start`);
+      } catch (e) {
+        toast.error(apiMessage(e, "Could not start the review."));
+        return;
+      }
     }
+    router.push(`/apps/surveys/qs/${surveyId}`);
   };
 
   if (missing)
@@ -105,7 +104,8 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
       </BlankCard>
     );
 
-  const asRow = { id: s.id, reference: s.reference, title: s.title, address: s.address, surveyor: s.surveyor } as unknown as SurveyRow;
+  const manage = s.access.manage;
+  const tabs = TABS.filter((x) => manage || !x.office);
 
   return (
     <BlankCard>
@@ -123,26 +123,34 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
                 {s.reference} · {s.title}
               </Typography>
               <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap mt={0.5}>
-                <Chip size="small" color={STATUS_META[s.status].color} label={s.status_label} />
                 <Typography variant="body2" color="textSecondary">
                   {s.address?.name ?? "–"} · {s.project?.name ?? ""}
                 </Typography>
+                <Chip size="small" color={STATUS_META[s.status].color} label={s.status_label} />
+                {s.client_approval && (
+                  <Chip size="small" variant="outlined" color={s.client_approval.approved ? "success" : "warning"} label={s.client_approval.approved ? "Client approved" : "Awaiting client"} />
+                )}
+                {s.open_variation && <Chip size="small" variant="outlined" color="secondary" label={s.open_variation.label} />}
               </Stack>
             </Box>
           </Stack>
-          {s.editable && (
+          {manage && (
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-              <Button variant="outlined" startIcon={<IconEdit size={16} />} onClick={() => setEditOpen(true)}>
-                Edit survey
-              </Button>
-              <Button variant="outlined" startIcon={<IconUsers size={16} />} onClick={() => setAssignOpen(true)}>
-                {s.surveyor ? "Change surveyor" : "Assign surveyor"}
-              </Button>
-              <Tooltip title="Delete">
-                <IconButton color="error" onClick={() => setAskDelete(true)}>
-                  <IconTrash size={20} />
-                </IconButton>
-              </Tooltip>
+              {s.status === "submitted" && (
+                <Button variant="contained" startIcon={<IconCurrencyPound size={16} />} onClick={() => qsReview(true)}>
+                  Start QS review
+                </Button>
+              )}
+              {s.status === "qs_review" && (
+                <Button variant="contained" startIcon={<IconCurrencyPound size={16} />} onClick={() => qsReview(false)}>
+                  Continue QS review
+                </Button>
+              )}
+              {s.editable && (
+                <Button variant="contained" startIcon={<IconEdit size={16} />} onClick={() => setEditOpen(true)}>
+                  Edit survey
+                </Button>
+              )}
             </Stack>
           )}
         </Stack>
@@ -157,42 +165,45 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
             </Alert>
           )}
 
-          {/* numbers */}
-          <Grid container spacing={2}>
-            <Grid size={{ xs: 6, md: 3 }}>
-              <StatTile
-                label="Elements inspected"
-                value={ins ? `${ins.progress.inspected} / ${ins.progress.total}` : "–"}
-                sub={ins ? `${ins.rooms.length} ${ins.rooms.length === 1 ? "area" : "areas"}` : undefined}
-              />
+          {/* totals (office) or inspection numbers (surveyor, no prices) */}
+          {manage && s.scope ? (
+            <TotalsCards
+              scope={s.scope}
+              onVariations={() => {
+                setTab("overview");
+                setOpenVariations(true);
+                setTimeout(() => document.getElementById("scope-of-works")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+              }}
+            />
+          ) : (
+            <Grid container spacing={2}>
+              <Grid size={{ xs: 6, md: 3 }}>
+                <StatTile label="Elements inspected" value={ins ? `${ins.progress.inspected} / ${ins.progress.total}` : "–"} sub={ins ? `${ins.rooms.length} ${ins.rooms.length === 1 ? "area" : "areas"}` : undefined} />
+              </Grid>
+              <Grid size={{ xs: 6, md: 3 }}>
+                <StatTile label="Work needed" value={ins?.summary.work ?? "–"} sub="elements" />
+              </Grid>
+              <Grid size={{ xs: 6, md: 3 }}>
+                <StatTile label="Not accessible" value={ins?.summary.na ?? "–"} sub="elements" />
+              </Grid>
+              <Grid size={{ xs: 6, md: 3 }}>
+                <StatTile label="Photos" value={ins?.photos ?? "–"} sub="on works and elements" />
+              </Grid>
             </Grid>
-            <Grid size={{ xs: 6, md: 3 }}>
-              <StatTile label="Works" value={ins?.works.length ?? "–"} sub={ins ? "to price" : undefined} />
-            </Grid>
-            <Grid size={{ xs: 6, md: 3 }}>
-              <StatTile label="Not accessible" value={ins?.summary.na ?? "–"} sub="elements" />
-            </Grid>
-            <Grid size={{ xs: 6, md: 3 }}>
-              <StatTile
-                label="Photos"
-                value={ins?.photos ?? "–"}
-                sub={ins?.summary.added_on_site ? `${ins.summary.added_on_site} ${ins.summary.added_on_site === 1 ? "element" : "elements"} added on site` : "on works and elements"}
-              />
-            </Grid>
-          </Grid>
+          )}
         </Stack>
 
         <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ mt: 2, borderBottom: 1, borderColor: "divider" }}>
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <Tab key={t.value} value={t.value} label={t.label} />
           ))}
         </Tabs>
 
         <Box pt={3}>
-          {tab === "overview" && <OverviewTab s={s} ins={ins} onTab={setTab} />}
+          {tab === "overview" && <OverviewTab s={s} ins={ins} onTab={setTab} openVariations={openVariations} />}
           {tab === "pd" && <PropertyDetailTab s={s} aiEnabled={!!options?.ai_enabled} onChanged={load} />}
           {tab === "ins" && <InspectionTab s={s} ins={ins} />}
-          {tab === "qs" && <QsPricingTab surveyId={s.id} />}
+          {tab === "qs" && manage && <QsPricingTab surveyId={s.id} />}
           {tab === "history" && <HistoryTab s={s} />}
         </Box>
       </CardContent>
@@ -207,30 +218,6 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
           load();
           loadOptions();
         }}
-      />
-      <AssignDialog
-        survey={assignOpen ? asRow : null}
-        surveyors={options?.surveyors ?? []}
-        onClose={() => setAssignOpen(false)}
-        onAssigned={() => {
-          setAssignOpen(false);
-          load();
-          loadOptions();
-        }}
-      />
-      <ConfirmDialog
-        open={askDelete}
-        title="Delete survey"
-        confirmLabel="Delete"
-        confirmColor="error"
-        busy={deleting}
-        onClose={() => setAskDelete(false)}
-        onConfirm={remove}
-        message={
-          <>
-            Delete <b>{s.reference}</b> · {s.title}?
-          </>
-        }
       />
     </BlankCard>
   );
