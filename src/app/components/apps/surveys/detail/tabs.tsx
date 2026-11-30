@@ -60,8 +60,6 @@ const Muted: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     {children}
   </Typography>
 );
-const QtyChip: React.FC<{ status: "est" | "ver" | null }> = ({ status }) =>
-  status === "ver" ? <Chip size="small" color="success" variant="outlined" label="Verified" /> : <Chip size="small" color="warning" variant="outlined" label="Estimated" />;
 const Where: React.FC<{ room: string; path: string[]; element: string }> = ({ room, path, element }) => (
   <Box>
     <Typography className="f-14" fontWeight={600}>
@@ -111,8 +109,6 @@ export const OverviewTab: React.FC<{ s: SurveyDetail; ins: InspectionData | null
         ),
     },
     { header: "Qty", align: "right", render: (w) => <Typography className="f-14" noWrap>{qtyText(w.qty, w.unit)}</Typography> },
-    { header: "Quantity", render: (w) => <QtyChip status={w.qty_status} /> },
-    { header: "Main / VO", render: (w) => (w.vo === "VO" ? <Chip size="small" color="error" variant="outlined" label="VO" /> : <Muted>Main</Muted>) },
     { header: "Note", render: (w) => <Typography className="f-14" color="textSecondary">{w.note || "–"}</Typography> },
     { header: "Photos", render: (w) => (w.photos.length ? <PhotoThumbs photos={urls(w.photos)} size={40} /> : <Muted>–</Muted>) },
   ];
@@ -454,8 +450,6 @@ const ElementRow: React.FC<{ e: InsItem; depth: number }> = ({ e, depth }) => {
             <Typography className="f-14">
               <b>{e.work.name}</b> · {qtyText(e.work.qty, e.work.unit)}
             </Typography>
-            <QtyChip status={e.work.qty_status} />
-            {e.work.vo === "VO" && <Chip size="small" color="error" variant="outlined" label="VO" />}
             {!!e.work.also_rooms.length && (
               <Typography variant="caption" color="textSecondary">
                 Also in {e.work.also_rooms.join(", ")}

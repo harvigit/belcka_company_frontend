@@ -146,8 +146,7 @@ const LineDrawer: React.FC<{ line: QsLine | null; uplift: number; onClose: () =>
         </Typography>
         <Typography fontWeight={700}>{line.work_name}</Typography>
         <Typography className="f-14" color="textSecondary">
-          Surveyor: {qtyText(line.surveyor.qty, line.surveyor.unit)} · {line.surveyor.qty_status === "ver" ? "Verified" : "Estimated"}
-          {line.surveyor.vo === "VO" ? " · VO" : ""}
+          Surveyor: {qtyText(line.surveyor.qty, line.surveyor.unit)}
           {line.surveyor.also_rooms.length ? ` · also in ${line.surveyor.also_rooms.join(", ")}` : ""}
         </Typography>
         {line.surveyor.note && (
@@ -650,13 +649,12 @@ const QsWorkspace: React.FC<{ surveyId: number }> = ({ surveyId }) => {
                               <Typography className="f-14" fontWeight={600}>
                                 {l.work_name}
                               </Typography>
-                              {l.surveyor.vo === "VO" && <Chip size="small" color="error" variant="outlined" label="VO" sx={{ height: 20 }} />}
                               {l.ai_suggested && <Chip size="small" color="secondary" variant="outlined" label="AI" sx={{ height: 20 }} />}
                               {l.added_on_site && <Chip size="small" variant="outlined" label="Added on site" sx={{ height: 20 }} />}
                               {l.changed_after_review && <Chip size="small" color="warning" label="Changed after rework" sx={{ height: 20 }} />}
                             </Stack>
                             <Typography variant="caption" color="textSecondary" display="block">
-                              Surveyor {qtyText(l.surveyor.qty, l.surveyor.unit)} · {l.surveyor.qty_status === "ver" ? "Verified" : "Estimated"}
+                              Surveyor {qtyText(l.surveyor.qty, l.surveyor.unit)}
                               {l.photos.length ? ` · ${l.photos.length} photo${l.photos.length === 1 ? "" : "s"}` : ""}
                             </Typography>
                             {l.surveyor.note && (

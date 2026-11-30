@@ -8,7 +8,7 @@ export type QsLine = {
   path: string[];
   element: string;
   work_name: string | null;
-  surveyor: { qty: number | null; unit: string | null; qty_status: "est" | "ver" | null; vo: "Main" | "VO" | null; note: string | null; also_rooms: string[] };
+  surveyor: { qty: number | null; unit: string | null; note: string | null; also_rooms: string[] };
   photos: { id: number; url: string | null }[];
   added_on_site: boolean;
   ai_suggested: boolean;

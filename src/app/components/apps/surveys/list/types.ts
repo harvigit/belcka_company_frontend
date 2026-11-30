@@ -126,8 +126,6 @@ export type InsItem = {
     name: string | null;
     qty: number | null;
     unit: string | null;
-    qty_status: "est" | "ver" | null;
-    vo: "Main" | "VO" | null;
     note: string | null;
     also_rooms: string[];
   } | null;
@@ -154,8 +152,6 @@ export type InsWork = {
   work_name: string | null;
   qty: number | null;
   unit: string | null;
-  qty_status: "est" | "ver" | null;
-  vo: "Main" | "VO" | null;
   note: string | null;
   also_rooms: string[];
   added_on_site: boolean;
@@ -166,8 +162,6 @@ export type InspectionData = {
   progress: { inspected: number; total: number };
   summary: { work: number; none: number; na: number; pending: number; added_on_site: number; ai_suggested: number };
   photos: number;
-  verified: number;
-  estimated: number;
   rooms: { id: number; name: string; added_on_site: boolean; inspected: number; total: number }[];
   tree: InsNode[];
   works: InsWork[];

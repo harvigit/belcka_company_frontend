@@ -167,7 +167,7 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
               />
             </Grid>
             <Grid size={{ xs: 6, md: 3 }}>
-              <StatTile label="Works" value={ins?.works.length ?? "–"} sub={ins ? `${ins.verified} verified · ${ins.estimated} estimated` : undefined} />
+              <StatTile label="Works" value={ins?.works.length ?? "–"} sub={ins ? "to price" : undefined} />
             </Grid>
             <Grid size={{ xs: 6, md: 3 }}>
               <StatTile label="Not accessible" value={ins?.summary.na ?? "–"} sub="elements" />
