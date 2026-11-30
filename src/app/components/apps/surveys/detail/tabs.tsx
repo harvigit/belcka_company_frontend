@@ -76,7 +76,13 @@ const Where: React.FC<{ room: string; path: string[]; element: string }> = ({ ro
 );
 
 // ---------- Overview ----------
-export const OverviewTab: React.FC<{ s: SurveyDetail; ins: InspectionData | null; onTab: (t: string) => void; openVariations: boolean }> = ({ s, ins, onTab, openVariations }) => {
+export const OverviewTab: React.FC<{
+  s: SurveyDetail;
+  ins: InspectionData | null;
+  onTab: (t: string) => void;
+  openVariations: boolean;
+  onDoc: (kind: "report" | "sow", version: number) => void;
+}> = ({ s, ins, onTab, openVariations, onDoc }) => {
   const workCols: Column<InsWork & { id: number }>[] = [
     { header: "Area / element", render: (w) => <Where room={w.room} path={w.path} element={w.element} /> },
     {
@@ -256,7 +262,7 @@ export const OverviewTab: React.FC<{ s: SurveyDetail; ins: InspectionData | null
         </Grid>
       </Grid>
 
-      {s.scope && <ScopeOfWorksCard s={s} scope={s.scope} openAll={openVariations} onTab={onTab} />}
+      {s.scope && <ScopeOfWorksCard s={s} scope={s.scope} openAll={openVariations} onTab={onTab} onDoc={onDoc} />}
 
       <Section title="Works to cost" subtitle="Everything the surveyor marked as Work needed. The QS prices these.">
         <RecordTable

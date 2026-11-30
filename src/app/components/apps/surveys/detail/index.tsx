@@ -14,6 +14,7 @@ import SurveyForm from "../list/SurveyForm";
 import { InspectionData, STATUS_META, SurveyDetail, SurveyOptions } from "../list/types";
 import { HistoryTab, InspectionTab, OverviewTab, PropertyDetailTab } from "./tabs";
 import QsPricing from "./qs-pricing";
+import { DocViewer, DocumentsTab } from "./documents";
 import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import StatusStepper from "./StatusStepper";
@@ -24,6 +25,7 @@ const TABS = [
   { value: "pd", label: "Property detail" },
   { value: "ins", label: "Inspection" },
   { value: "qs", label: "QS pricing", office: true },
+  { value: "docs", label: "Documents", office: true },
   { value: "history", label: "History" },
 ];
 
@@ -38,6 +40,7 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
   const [tab, setTab] = useState("overview");
   const [editOpen, setEditOpen] = useState(false);
   const [openVariations, setOpenVariations] = useState(false);
+  const [doc, setDoc] = useState<{ kind: "report" | "sow"; version: number } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -207,13 +210,16 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
         </Tabs>
 
         <Box pt={3}>
-          {tab === "overview" && <OverviewTab s={s} ins={ins} onTab={setTab} openVariations={openVariations} />}
+          {tab === "overview" && <OverviewTab s={s} ins={ins} onTab={setTab} openVariations={openVariations} onDoc={(kind, version) => setDoc({ kind, version })} />}
           {tab === "pd" && <PropertyDetailTab s={s} aiEnabled={!!options?.ai_enabled} onChanged={load} />}
           {tab === "ins" && <InspectionTab s={s} ins={ins} />}
           {tab === "qs" && manage && <QsPricing surveyId={s.id} ins={ins} onChanged={load} />}
+          {tab === "docs" && manage && <DocumentsTab s={s} onChanged={load} />}
           {tab === "history" && <HistoryTab s={s} />}
         </Box>
       </CardContent>
+
+      {manage && <DocViewer surveyId={s.id} reference={s.reference} doc={doc} onClose={() => setDoc(null)} />}
 
       <SurveyForm
         open={editOpen}

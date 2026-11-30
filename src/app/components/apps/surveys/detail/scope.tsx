@@ -168,7 +168,9 @@ export const ScopeOfWorksCard: React.FC<{
   scope: ScopeOfWorks;
   openAll: boolean;
   onTab: (t: string) => void;
-}> = ({ s, scope, openAll, onTab }) => {
+  /** version 0 = preview (not issued yet) */
+  onDoc: (kind: "report" | "sow", version: number) => void;
+}> = ({ s, scope, openAll, onTab, onDoc }) => {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const isOpen = (k: string) => open[k] ?? (openAll && k !== "init");
@@ -241,11 +243,21 @@ export const ScopeOfWorksCard: React.FC<{
                 </IconButton>
               </Tooltip>
               <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}>
-                <MenuItem disabled>
+                <MenuItem
+                  onClick={() => {
+                    setMenu(null);
+                    onDoc("sow", ini.sow?.version ?? 0);
+                  }}
+                >
                   <ListItemIcon><IconEye size={18} /></ListItemIcon>
                   View Priced SOW{ini.sow ? ` v${ini.sow.version}` : ""}
                 </MenuItem>
-                <MenuItem disabled>
+                <MenuItem
+                  onClick={() => {
+                    setMenu(null);
+                    onDoc("report", ini.report?.version ?? 0);
+                  }}
+                >
                   <ListItemIcon><IconFileText size={18} /></ListItemIcon>
                   View Photo Survey Report{ini.report ? ` v${ini.report.version}` : ""}
                 </MenuItem>

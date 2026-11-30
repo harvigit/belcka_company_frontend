@@ -548,6 +548,7 @@ const QsPricing: React.FC<{ surveyId: number; ins: InspectionData | null; onChan
   const [open, setOpen] = useState<number | null>(null);
   const [ask, setAsk] = useState<"rework" | "reopen" | "approve" | null>(null);
   const [busy, setBusy] = useState(false);
+  const [issueDocs, setIssueDocs] = useState(true);
 
   const load = useCallback(async () => {
     try {
@@ -662,7 +663,10 @@ const QsPricing: React.FC<{ surveyId: number; ins: InspectionData | null; onChan
               </Typography>
             )}
             {d.can_edit && (
-              <Button variant="contained" color="success" startIcon={<IconCheck size={16} />} disabled={!d.can_complete || busy} onClick={() => setAsk("approve")}>
+              <Button variant="contained" color="success" startIcon={<IconCheck size={16} />} disabled={!d.can_complete || busy} onClick={() => {
+                  setIssueDocs(true);
+                  setAsk("approve");
+                }}>
                 Approve survey
               </Button>
             )}
@@ -1019,7 +1023,7 @@ const QsPricing: React.FC<{ surveyId: number; ins: InspectionData | null; onChan
         <DialogTitle>Approve {s.reference}?</DialogTitle>
         <DialogContent>
           <Typography className="f-14" mb={1.5}>
-            Approve the priced survey <b>{s.reference}</b>? Approving completes it. The client’s approval is recorded later with Mark client approved.
+            Approve the priced survey <b>{s.reference}</b>? Approving completes it and issues the documents. The client’s approval is recorded later with Mark client approved.
           </Typography>
           <Box sx={{ display: "grid", gridTemplateColumns: "1fr auto", rowGap: 0.75 }}>
             <Typography className="f-14" color="textSecondary">
@@ -1050,6 +1054,17 @@ const QsPricing: React.FC<{ surveyId: number; ins: InspectionData | null; onChan
           <Typography variant="caption" color="textSecondary" display="block" mt={1.5}>
             The status becomes Completed (approved) and the prices are locked. Reopen review can unlock it later.
           </Typography>
+          <Paper variant="outlined" sx={{ mt: 1.5, p: 1, pr: 1.5, borderRadius: 2, display: "flex", alignItems: "flex-start", gap: 0.5, cursor: "pointer" }} onClick={() => setIssueDocs((x) => !x)}>
+            <Checkbox size="small" checked={issueDocs} sx={{ p: 0.5 }} />
+            <Box>
+              <Typography className="f-14" fontWeight={600}>
+                Issue the Photo Survey Report and Priced SOW now
+              </Typography>
+              <Typography variant="caption" color="textSecondary">
+                They are saved under Documents as the next version (PDF and Excel). Leave it off to issue later from Documents.
+              </Typography>
+            </Box>
+          </Paper>
         </DialogContent>
         <DialogActions>
           <Button color="inherit" onClick={() => setAsk(null)}>
@@ -1061,7 +1076,7 @@ const QsPricing: React.FC<{ surveyId: number; ins: InspectionData | null; onChan
             disabled={busy}
             startIcon={busy ? <CircularProgress size={14} color="inherit" /> : <IconCheck size={16} />}
             onClick={async () => {
-              if (await run(() => api.post(`survey-qs/${surveyId}/complete`), "Could not approve the survey.", { survey: true })) setAsk(null);
+              if (await run(() => api.post(`survey-qs/${surveyId}/complete`, { issue_documents: issueDocs }), "Could not approve the survey.", { survey: true })) setAsk(null);
             }}
           >
             Approve
