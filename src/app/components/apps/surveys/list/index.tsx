@@ -49,7 +49,6 @@ import ConfirmDialog from "@/app/components/apps/inventory-new/shared/ConfirmDia
 import { CARD_TONE, StatCard } from "@/app/components/apps/vehicles/detail/common";
 import { DriverName } from "@/app/components/apps/vehicles/shared";
 import SurveySettings from "../settings";
-import SurveyNav from "../nav";
 import { apiMessage } from "../settings/nhf-rates/types";
 import SurveyForm from "./SurveyForm";
 import { AssignDialog } from "./dialogs";
@@ -282,7 +281,7 @@ const SurveyList: React.FC = () => {
 
   const hasFilters = !!(searchTerm.trim() || filters.project_id || filters.surveyor_id || tile !== "all");
 
-  // The ⋮ menu's first item. Review steps open the QS screen; variations and the client approval open the survey page.
+  // The ⋮ menu's first item. Review steps open the survey's QS pricing tab; variations and the client approval open the survey page.
   const runNext = async (row: SurveyRow) => {
     const next = row.next_step;
     if (!next) return;
@@ -293,14 +292,13 @@ const SurveyList: React.FC = () => {
         toast.error(apiMessage(e, "Could not start the review."));
         return;
       }
-      router.push(`/apps/surveys/qs/${row.id}`);
-    } else if (next.kind === "continue_review") router.push(`/apps/surveys/qs/${row.id}`);
+      router.push(`/apps/surveys/view/${row.id}?tab=qs`);
+    } else if (next.kind === "continue_review") router.push(`/apps/surveys/view/${row.id}?tab=qs`);
     else openSurvey(row.id);
   };
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column" }}>
-      <SurveyNav value="surveys" showQs={manage !== false} />
       <Stack direction="row" alignItems="center" sx={{ px: 2, pt: 2 }}>
         <Box>
           <Typography variant="h5">Surveys</Typography>

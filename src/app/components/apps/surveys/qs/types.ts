@@ -13,6 +13,7 @@ export type QsLine = {
   added_on_site: boolean;
   ai_suggested: boolean;
   code: string | null;
+  survey_code: string | null;
   code_changed: boolean;
   nhf: { sheet: string; short_name: string | null; long_description: string | null; uom: string | null; rate: number | null } | null;
   template_rate: number | null;
@@ -21,6 +22,7 @@ export type QsLine = {
   qty: number | null;
   qty_changed: boolean;
   unit: string | null;
+  unit_changed: boolean;
   uom_mismatch: boolean;
   net: number | null;
   amount: number | null;
@@ -73,37 +75,6 @@ export type QsDetail = {
   can_rework: boolean;
   can_complete: boolean;
   can_reopen: boolean;
-};
-
-export type QsRow = {
-  id: number;
-  reference: string;
-  title: string;
-  project: { id: number; name: string } | null;
-  address: { id: number; name: string } | null;
-  surveyor: { id: number; name: string } | null;
-  status: string;
-  status_label: string;
-  rework_notes: string | null;
-  submitted_at: string | null;
-  qs_completed_at: string | null;
-  lines: number;
-  reviewed: number;
-  no_rate: number;
-  total: number | null;
-};
-
-export const LINE_META: Record<QsLineStatus, { label: string; color: "warning" | "success" | "default" }> = {
-  pending: { label: "To review", color: "warning" },
-  approved: { label: "Approved", color: "success" },
-  excluded: { label: "Excluded", color: "default" },
-};
-
-export const RATE_SOURCE: Record<QsLine["rate_source"], string> = {
-  nhf: "NHF rate",
-  manual: "Manual rate",
-  template: "Template rate",
-  none: "No rate",
 };
 
 export const gbp = (n?: number | null) =>

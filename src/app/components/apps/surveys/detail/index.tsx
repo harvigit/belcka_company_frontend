@@ -13,7 +13,7 @@ import SurveyForm from "../list/SurveyForm";
 
 import { InspectionData, STATUS_META, SurveyDetail, SurveyOptions } from "../list/types";
 import { HistoryTab, InspectionTab, OverviewTab, PropertyDetailTab } from "./tabs";
-import QsPricingTab from "./qs-tab";
+import QsPricing from "./qs-pricing";
 import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import StatusStepper from "./StatusStepper";
@@ -50,6 +50,12 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
     }
   }, [surveyId]);
 
+  // ?tab=qs (from the list's next step) opens that tab
+  useEffect(() => {
+    const want = new URLSearchParams(window.location.search).get("tab");
+    if (want && TABS.some((x) => x.value === want)) setTab(want);
+  }, []);
+
   const loadOptions = useCallback(async () => {
     try {
       const res = await api.get("surveys/options");
@@ -65,7 +71,7 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
     loadOptions();
   }, [surveyId, load, loadOptions]);
 
-  // Start review moves the survey to QS review; both open the QS screen (it moves into the QS pricing tab in step 4)
+  // Start review moves the survey to QS review; both open the QS pricing tab
   const qsReview = async (start: boolean) => {
     if (start) {
       try {
@@ -74,8 +80,9 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
         toast.error(apiMessage(e, "Could not start the review."));
         return;
       }
+      await load();
     }
-    router.push(`/apps/surveys/qs/${surveyId}`);
+    setTab("qs");
   };
 
   if (missing)
@@ -203,7 +210,7 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
           {tab === "overview" && <OverviewTab s={s} ins={ins} onTab={setTab} openVariations={openVariations} />}
           {tab === "pd" && <PropertyDetailTab s={s} aiEnabled={!!options?.ai_enabled} onChanged={load} />}
           {tab === "ins" && <InspectionTab s={s} ins={ins} />}
-          {tab === "qs" && manage && <QsPricingTab surveyId={s.id} />}
+          {tab === "qs" && manage && <QsPricing surveyId={s.id} ins={ins} onChanged={load} />}
           {tab === "history" && <HistoryTab s={s} />}
         </Box>
       </CardContent>
