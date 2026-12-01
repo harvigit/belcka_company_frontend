@@ -52,6 +52,9 @@ const HELP: Record<string, { office: React.ReactNode[]; surveyor?: React.ReactNo
   ins: {
     office: [
       <>What the surveyor recorded in the app, area by area: <b>Work needed</b> (work, quantity, unit, note), <b>No work</b> or <b>Not accessible</b> (with the reason), and the photos.</>,
+      <>Each area is a card: click it to open or close. Its header shows the counts (work needed, not accessible, not inspected) so you can see where to look. <b>Expand all</b> / <b>Collapse all</b> opens or closes every area.</>,
+      <>Inside an area, groups with work, not accessible or not inspected elements are open; groups with only “no works” stay closed. Click a group to open it.</>,
+      <>Pick a result at the top (e.g. <b>Work needed</b>) to see only those elements; the matching areas open by themselves.</>,
       <>Elements and areas <b>added on site</b> are marked. Nothing can be changed here; the surveyor changes it in the app while the survey is in progress or in rework.</>,
     ],
     surveyor: [<>What you recorded in the app, area by area, with your photos. To change it, use the app while the survey is in progress or sent back for rework.</>],
@@ -75,7 +78,11 @@ const HELP: Record<string, { office: React.ReactNode[]; surveyor?: React.ReactNo
     ],
   },
   history: {
-    office: [<>Every step of the survey, its documents, the client approval and the variations, with who did it and when. Newest first.</>],
+    office: [
+      <>Every step of the survey, its documents, the client approval and the variations, with who did it and when. Newest first, grouped by day.</>,
+      <>Filter by <b>Survey</b> or one variation (<b>VO-001</b> …), by <b>Web</b> or <b>App</b>, or search the text or a person&apos;s name.</>,
+      <>20 entries are shown at a time; use <b>Show more</b> or <b>Show all</b> at the bottom.</>,
+    ],
   },
 };
 
