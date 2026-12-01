@@ -52,6 +52,7 @@ import MoveToDialog from "./MoveToDialog";
 import { TemplateDetail as Detail, TplElement, TplNode, countEls, countGroups, pathOf, plural } from "./types";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import { WARN_BG, WARN_BORDER, WARN_TEXT } from "@/app/components/apps/surveys/shared/colors";
+import { useSettingsAccess } from "../access";
 
 type NameDlg = { kind: "room" | "group" | "rename-node" | "rename-template"; parentId?: number; node?: TplNode } | null;
 type DelDlg = { kind: "node"; node: TplNode } | { kind: "element"; element: TplElement } | { kind: "selected"; ids: number[] } | { kind: "template" } | null;
@@ -105,6 +106,7 @@ const PasteHere: React.FC<{ targetId: number; compact?: boolean }> = ({ targetId
 
 const ElementRow: React.FC<{ e: TplElement; depth: number }> = ({ e, depth }) => {
   const c = useTree();
+  const { canEdit } = useSettingsAccess();
   const selected = c.sel.has(e.id);
   const notInNhf = e.nhf && !e.nhf.found;
   return (
@@ -123,14 +125,14 @@ const ElementRow: React.FC<{ e: TplElement; depth: number }> = ({ e, depth }) =>
         "&:hover .row-acts, &:hover .row-hint": { opacity: 1 },
       }}
     >
-      <Checkbox
+      {canEdit && <Checkbox
         size="small"
         className="row-hint"
         checked={selected}
         onChange={() => c.toggle(e.id)}
         sx={{ p: 0.25, opacity: selected || c.sel.size ? 1 : 0.45 }}
         slotProps={{ input: { "aria-label": `Select ${e.name}` } }}
-      />
+      />}
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography className="f-14" fontWeight={600} noWrap>{e.name}</Typography>
         {e.description && e.description.toLowerCase() !== e.name.toLowerCase() && (
@@ -143,7 +145,9 @@ const ElementRow: React.FC<{ e: TplElement; depth: number }> = ({ e, depth }) =>
       <Typography className="f-14" color="textSecondary" sx={{ width: 60 }}>{uomLabel(e.uom)}</Typography>
       <Typography className="f-14" color="textSecondary" sx={{ width: 50, textAlign: "right" }}>{e.default_qty ?? "–"}</Typography>
       <Box sx={{ width: 120, textAlign: "right" }}>
-        {notInNhf ? (
+        {notInNhf && !canEdit ? (
+          <Chip size="small" variant="outlined" label="Not in NHF" sx={{ color: WARN_TEXT, borderColor: WARN_BORDER }} />
+        ) : notInNhf ? (
           <Tooltip title="This code is not in any NHF sheet, so it has no price">
             <Button size="small" variant="outlined" sx={{ color: WARN_TEXT, borderColor: WARN_BORDER, "&:hover": { borderColor: WARN_TEXT, bgcolor: WARN_BG } }} onClick={() => c.onAddToNhf(e)}>Add to NHF</Button>
           </Tooltip>
@@ -153,7 +157,7 @@ const ElementRow: React.FC<{ e: TplElement; depth: number }> = ({ e, depth }) =>
           </Tooltip>
         )}
       </Box>
-      <Stack direction="row" className="row-acts" sx={{ opacity: 0.35, transition: "opacity .15s" }}>
+      <Stack direction="row" className="row-acts" sx={{ opacity: 0.35, transition: "opacity .15s", display: canEdit ? undefined : "none" }}>
         <Tooltip title="Edit"><IconButton size="small" color="primary" onClick={() => c.onEdit(e)}><IconEdit size={17} /></IconButton></Tooltip>
         <Tooltip title="Delete"><IconButton size="small" color="error" onClick={() => c.onDelete(e)}><IconTrash size={17} /></IconButton></Tooltip>
       </Stack>
@@ -163,6 +167,7 @@ const ElementRow: React.FC<{ e: TplElement; depth: number }> = ({ e, depth }) =>
 
 const GroupBlock: React.FC<{ g: TplNode; depth: number }> = ({ g, depth }) => {
   const c = useTree();
+  const { canEdit } = useSettingsAccess();
   if (c.query && !c.visible(g)) return null;
   const isClosed = c.closed[g.id] && !c.query;
   return (
@@ -175,8 +180,8 @@ const GroupBlock: React.FC<{ g: TplNode; depth: number }> = ({ g, depth }) => {
         <Typography className="f-14" fontWeight={600} sx={{ flex: 1 }} noWrap>{g.name}</Typography>
         <PasteHere targetId={g.id} />
         <Typography variant="caption" color="textSecondary" sx={{ whiteSpace: "nowrap" }}>{plural(countEls(g), "element")}</Typography>
-        <Tooltip title="Add elements here"><IconButton size="small" color="primary" onClick={() => c.onAddHere(g.id)}><IconPlus size={17} /></IconButton></Tooltip>
-        <Tooltip title="More"><IconButton size="small" onClick={(e) => c.onMenu(e.currentTarget, g)}><IconDotsVertical size={17} /></IconButton></Tooltip>
+        {canEdit && <Tooltip title="Add elements here"><IconButton size="small" color="primary" onClick={() => c.onAddHere(g.id)}><IconPlus size={17} /></IconButton></Tooltip>}
+        {canEdit && <Tooltip title="More"><IconButton size="small" onClick={(e) => c.onMenu(e.currentTarget, g)}><IconDotsVertical size={17} /></IconButton></Tooltip>}
       </Stack>
       <Collapse in={!isClosed} unmountOnExit>
         {g.elements.filter(c.match).map((e) => <ElementRow key={e.id} e={e} depth={depth + 1} />)}
@@ -201,6 +206,7 @@ const SubHead: React.FC<{ icon: React.ReactNode; label: string }> = ({ icon, lab
 );
 
 const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBack }) => {
+  const { canEdit } = useSettingsAccess();
   const [t, setT] = useState<Detail | null>(null);
   const [sheets, setSheets] = useState<NhfSheet[]>([]);
   const [roomId, setRoomId] = useState<number | null>(null);
@@ -538,7 +544,7 @@ const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
               ))}
             </Menu>
           </Stack>
-          <Stack direction="row" gap={1} ml={{ md: "auto" }}>
+          <Stack direction="row" gap={1} ml={{ md: "auto" }} sx={{ display: canEdit ? undefined : "none" }}>
             <Button variant="outlined" startIcon={<IconEdit size={16} />} onClick={() => setNameDlg({ kind: "rename-template" })}>Rename</Button>
             <Button variant="outlined" color="error" startIcon={<IconTrash size={16} />} onClick={() => setDel({ kind: "template" })}>Delete</Button>
           </Stack>
@@ -551,7 +557,7 @@ const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
             <Image src="/images/no-data.png" alt="No areas" width={150} height={150} />
             <Typography variant="h6">This template has no areas yet</Typography>
             <Typography className="f-14" color="textSecondary">Start with the first area, for example General or Kitchen.</Typography>
-            <Button variant="contained" startIcon={<IconPlus size={18} />} sx={{ mt: 1 }} onClick={() => setNameDlg({ kind: "room" })}>Add area</Button>
+            {canEdit && <Button variant="contained" startIcon={<IconPlus size={18} />} sx={{ mt: 1 }} onClick={() => setNameDlg({ kind: "room" })}>Add area</Button>}
           </Box>
         ) : (
           <Box sx={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex", flexDirection: { xs: "column", md: "row" } }}>
@@ -579,9 +585,11 @@ const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
                   </Stack>
                 );
               })}
-              <Button fullWidth startIcon={<IconPlus size={16} />} sx={{ mt: 1, border: "1px dashed", borderColor: "divider" }} onClick={() => setNameDlg({ kind: "room" })}>
-                Add area
-              </Button>
+              {canEdit && (
+                <Button fullWidth startIcon={<IconPlus size={16} />} sx={{ mt: 1, border: "1px dashed", borderColor: "divider" }} onClick={() => setNameDlg({ kind: "room" })}>
+                  Add area
+                </Button>
+              )}
             </Box>
 
             {/* selected area */}
@@ -624,16 +632,21 @@ const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
                       </>
                     )}
                     <PasteHere targetId={room.id} />
-                    <Button variant="outlined" startIcon={<IconFolderPlus size={16} />} onClick={() => setNameDlg({ kind: "group", parentId: room.id })}>Add group</Button>
-                    <Button variant="contained" startIcon={<IconPlus size={16} />} onClick={() => setAddDlg(room.id)}>Add element</Button>
-                    <Tooltip title="Rename area"><IconButton color="primary" onClick={() => setNameDlg({ kind: "rename-node", node: room })}><IconEdit size={18} /></IconButton></Tooltip>
-                    <Tooltip title="Delete area"><IconButton color="error" onClick={() => setDel({ kind: "node", node: room })}><IconTrash size={18} /></IconButton></Tooltip>
+                    {canEdit && (
+                      <>
+                        <Button variant="outlined" startIcon={<IconFolderPlus size={16} />} onClick={() => setNameDlg({ kind: "group", parentId: room.id })}>Add group</Button>
+                        <Button variant="contained" startIcon={<IconPlus size={16} />} onClick={() => setAddDlg(room.id)}>Add element</Button>
+                        <Tooltip title="Rename area"><IconButton color="primary" onClick={() => setNameDlg({ kind: "rename-node", node: room })}><IconEdit size={18} /></IconButton></Tooltip>
+                        <Tooltip title="Delete area"><IconButton color="error" onClick={() => setDel({ kind: "node", node: room })}><IconTrash size={18} /></IconButton></Tooltip>
+                      </>
+                    )}
                   </Stack>
                 </Stack>
                 <Divider />
                 <Stack direction="row" alignItems="center" gap={1} sx={{ pl: 1, pr: 1, py: 0.75, bgcolor: "background.paper", borderBottom: 1, borderColor: "divider" }}>
                   <Tooltip title={allShownSelected ? "Clear selection" : `Select all in ${room.name}`}>
                     <Checkbox
+                      style={canEdit ? undefined : { display: "none" }}
                       size="small"
                       sx={{ p: 0.25 }}
                       disabled={!shownEls.length}

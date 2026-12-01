@@ -95,6 +95,7 @@ const SurveyList: React.FC = () => {
   const [data, setData] = useState<SurveyRow[]>([]);
   const [counts, setCounts] = useState<Record<Tile, number>>({ all: 0, draft: 0, assigned: 0, in_progress: 0, review: 0, completed: 0, awaiting: 0, vo: 0 });
   const [manage, setManage] = useState<boolean | null>(null);
+  const [settingsEdit, setSettingsEdit] = useState(false);
   const [menu, setMenu] = useState<{ anchor: HTMLElement; row: SurveyRow } | null>(null);
   const [loading, setLoading] = useState(true);
   const [tile, setTile] = useState<Tile>("all");
@@ -135,6 +136,7 @@ const SurveyList: React.FC = () => {
       setData(res.data.data);
       setCounts(res.data.counts);
       setManage(!!res.data.access?.manage);
+      setSettingsEdit(!!res.data.access?.settings);
       setTotalRows(res.data.total);
       setPageCount(Math.ceil(res.data.total / pagination.pageSize));
     } catch (e) {
@@ -479,6 +481,7 @@ const SurveyList: React.FC = () => {
       />
       <SurveySettings
         open={settingsOpen}
+        canEdit={settingsEdit}
         onClose={() => {
           setSettingsOpen(false);
           loadOptions();

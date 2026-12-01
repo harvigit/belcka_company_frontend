@@ -47,6 +47,7 @@ import { CodeDrawer, SheetDrawer, VersionsDialog } from "./Dialogs";
 import MultiCodeDialog from "./MultiCodeDialog";
 import { NhfCode, NhfSheet, apiMessage, money, shortDate, uomLabel } from "./types";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
+import { useSettingsAccess } from "../access";
 
 const columnHelper = createColumnHelper<NhfCode>();
 const SHEET_KEY = "belcka.nhfRates.sheet";
@@ -74,6 +75,7 @@ const EmptyState: React.FC = () => (
 // Survey › Settings › NHF rates: one list of codes per uploaded NHF sheet, with versions.
 // Same layout as the other lists: search + filter, columns (eye) and ⋮ menu, table, pagination footer.
 const NhfRates: React.FC = () => {
+  const { canEdit } = useSettingsAccess();
   const session = useSession();
   const user = session.data?.user as User & { company_id?: number | null };
   const { columnVisibility, onColumnVisibilityChange } = usePersistentColumnVisibility({
@@ -186,9 +188,9 @@ const NhfRates: React.FC = () => {
     }),
     columnHelper.display({
       id: "actions",
-      header: "Actions",
+      header: canEdit ? "Actions" : "",
       cell: ({ row }) => (
-        <Stack direction="row" spacing={0.5}>
+        <Stack direction="row" spacing={0.5} sx={{ display: canEdit ? undefined : "none" }}>
           <Tooltip title="Edit">
             <IconButton color="primary" onClick={() => setCodeDrawer({ code: row.original })}>
               <IconEdit size={18} />
@@ -313,9 +315,11 @@ const NhfRates: React.FC = () => {
           <Button color="inherit" startIcon={<IconInfoCircle size={18} />} onClick={() => setShowNotes((x) => !x)} sx={{ color: "text.secondary" }}>
             How it works
           </Button>
-          <Button variant="contained" startIcon={<IconUpload width={18} />} onClick={() => setImportFor(null)}>
-            Upload NHF sheet
-          </Button>
+          {canEdit && (
+            <Button variant="contained" startIcon={<IconUpload width={18} />} onClick={() => setImportFor(null)}>
+              Upload NHF sheet
+            </Button>
+          )}
         </Stack>
       </Stack>
 
@@ -359,19 +363,21 @@ const NhfRates: React.FC = () => {
               )}
             </Grid>
             <Stack direction="row" alignItems="center" justifyContent="end">
-              <Button variant="contained" startIcon={<IconPlus width={18} />} onClick={() => setMultiOpen(true)} sx={{ mr: 1, whiteSpace: "nowrap" }}>
-                Add element
-              </Button>
+              {canEdit && (
+                <Button variant="contained" startIcon={<IconPlus width={18} />} onClick={() => setMultiOpen(true)} sx={{ mr: 1, whiteSpace: "nowrap" }}>
+                  Add element
+                </Button>
+              )}
               <ColumnVisibilityButton table={table} />
               <IconButton onClick={(e) => setMenuAnchor(e.currentTarget)}>
                 <IconDotsVertical width={18} />
               </IconButton>
               <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
-                {menuItem(<IconFileImport width={18} />, "Import again", () => setImportFor(sheet))}
+                {canEdit && menuItem(<IconFileImport width={18} />, "Import again", () => setImportFor(sheet))}
                 {menuItem(<IconClock width={18} />, `Versions${sheet && sheet.versions_count > 1 ? ` (${sheet.versions_count})` : ""}`, () => setVersionsOpen(true))}
-                {menuItem(<IconEdit width={18} />, "Edit name and date", () => setSheetDrawer(true))}
-                <Divider />
-                {menuItem(<IconTrash width={18} />, "Delete this sheet", () => setToDelete({ kind: "sheet" }), "#e53935")}
+                {canEdit && menuItem(<IconEdit width={18} />, "Edit name and date", () => setSheetDrawer(true))}
+                {canEdit && <Divider />}
+                {canEdit && menuItem(<IconTrash width={18} />, "Delete this sheet", () => setToDelete({ kind: "sheet" }), "#e53935")}
               </Menu>
             </Stack>
           </Stack>

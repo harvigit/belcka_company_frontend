@@ -30,6 +30,7 @@ import FormField from "@/app/components/apps/inventory-new/shared/FormField";
 import CustomTextField from "@/app/components/forms/theme-elements/CustomTextField";
 import { loadUnits } from "@/app/components/apps/surveys/shared/units";
 import { apiMessage } from "../nhf-rates/types";
+import { useSettingsAccess } from "../access";
 
 type Usage = { nhf_codes: number; nhf_old_versions: number; template_elements: number; skipped_rows: number; surveys: number };
 type UnitRow = { id: number; code: string; label: string; aliases: string; is_default: boolean; used: Usage; used_total: number; used_text: string };
@@ -37,6 +38,7 @@ const emptyForm = { code: "", label: "", aliases: "", is_default: false };
 
 // Survey settings › Units (UOM): the units used on templates, NHF codes and in the surveyor app.
 const Units: React.FC = () => {
+  const { canEdit } = useSettingsAccess();
   const [rows, setRows] = useState<UnitRow[] | null>(null);
   const [q, setQ] = useState("");
   const [edit, setEdit] = useState<UnitRow | "new" | null>(null);
@@ -119,7 +121,7 @@ const Units: React.FC = () => {
     <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <Stack mx={2} mb={2} direction={{ xs: "column", sm: "row" }} justifyContent="space-between" gap={1}>
         <SearchField placeholder="Search units..." value={q} onChange={setQ} sx={{ minWidth: { sm: 280 } }} />
-        <Button variant="contained" startIcon={<IconPlus width={18} />} onClick={() => open("new")}>Add unit</Button>
+        {canEdit && <Button variant="contained" startIcon={<IconPlus width={18} />} onClick={() => open("new")}>Add unit</Button>}
       </Stack>
       <Alert severity="info" sx={{ mx: 2, mb: 2 }}>
         Units are used on template elements, NHF codes and in the surveyor app. The <b>code</b> is what is saved; the <b>label</b> is what people see.
@@ -159,12 +161,14 @@ const Units: React.FC = () => {
                       <Typography className="f-14" color={r.used_total ? "textPrimary" : "textSecondary"}>{r.used_total ? r.used_text : "Not used"}</Typography>
                     </TableCell>
                     <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                      {canEdit && (<>
                       <Tooltip title="Edit"><IconButton size="small" color="primary" onClick={() => open(r)} aria-label={`Edit ${r.label}`}><IconEdit size={18} /></IconButton></Tooltip>
                       <Tooltip title={blocked || "Delete"}>
                         <span>
                           <IconButton size="small" color="error" disabled={!!blocked} onClick={() => setDel(r)} aria-label={`Delete ${r.label}`}><IconTrash size={18} /></IconButton>
                         </span>
                       </Tooltip>
+                      </>)}
                     </TableCell>
                   </TableRow>
                 );

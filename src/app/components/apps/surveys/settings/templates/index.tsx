@@ -26,12 +26,14 @@ import ImportTemplateDialog from "./ImportTemplateDialog";
 import TemplateDetail from "./TemplateDetail";
 import { TemplateRow, plural } from "./types";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
+import { useSettingsAccess } from "../access";
 
 const columnHelper = createColumnHelper<TemplateRow>();
 const num = (v: number) => <Typography className="f-14">{v.toLocaleString("en-GB")}</Typography>;
 
 // Survey › Settings › Templates: the list; a template opens in the same place.
 const Templates: React.FC = () => {
+  const { canEdit } = useSettingsAccess();
   const [openId, setOpenId] = useState<number | null>(null);
   const [all, setAll] = useState<TemplateRow[]>([]);
   const [data, setData] = useState<TemplateRow[]>([]);
@@ -96,8 +98,8 @@ const Templates: React.FC = () => {
       cell: ({ row }) => (
         <Stack direction="row" spacing={0.5}>
           <Tooltip title="Open"><IconButton color="primary" onClick={() => setOpenId(row.original.id)}><IconEye size={18} /></IconButton></Tooltip>
-          <Tooltip title="Rename"><IconButton color="primary" onClick={() => setNameDlg({ row: row.original })}><IconEdit size={18} /></IconButton></Tooltip>
-          <Tooltip title="Delete"><IconButton color="error" onClick={() => setToDelete(row.original)}><IconTrash size={18} /></IconButton></Tooltip>
+          {canEdit && <Tooltip title="Rename"><IconButton color="primary" onClick={() => setNameDlg({ row: row.original })}><IconEdit size={18} /></IconButton></Tooltip>}
+          {canEdit && <Tooltip title="Delete"><IconButton color="error" onClick={() => setToDelete(row.original)}><IconTrash size={18} /></IconButton></Tooltip>}
         </Stack>
       ),
     }),
@@ -153,7 +155,7 @@ const Templates: React.FC = () => {
         <Grid display="flex" gap={1} alignItems="center">
           <SearchField placeholder="Search templates..." value={searchTerm} onChange={setSearchTerm} sx={{ minWidth: { sm: 280 } }} />
         </Grid>
-        <Stack direction="row" alignItems="center" justifyContent="end" gap={1}>
+        <Stack direction="row" alignItems="center" justifyContent="end" gap={1} sx={{ display: canEdit ? undefined : "none" }}>
           <Button variant="outlined" startIcon={<IconFileImport width={18} />} onClick={() => setImportOpen(true)}>
             Import from Excel
           </Button>

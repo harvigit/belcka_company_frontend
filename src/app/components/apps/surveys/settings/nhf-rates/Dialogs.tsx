@@ -29,6 +29,7 @@ import FormField from "@/app/components/apps/inventory-new/shared/FormField";
 import { NhfCode, NhfSheet, NhfVersion, apiMessage, shortDate } from "./types";
 import { defaultUnit, useUnits } from "@/app/components/apps/surveys/shared/units";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
+import { useSettingsAccess } from "../access";
 
 // ---------- Add / edit an element (code) of the selected sheet: right-hand drawer like the other forms ----------
 export const CodeDrawer: React.FC<{
@@ -203,6 +204,7 @@ export const VersionsDialog: React.FC<{ open: boolean; sheet: NhfSheet | null; o
   onClose,
   onRestored,
 }) => {
+  const { canEdit } = useSettingsAccess();
   const [rows, setRows] = useState<NhfVersion[] | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const load = async () => {
@@ -274,11 +276,11 @@ export const VersionsDialog: React.FC<{ open: boolean; sheet: NhfSheet | null; o
                     <TableCell align="right">
                       {v.current ? (
                         <Typography variant="body2" color="text.secondary">In use</Typography>
-                      ) : (
+                      ) : canEdit ? (
                         <Button size="small" variant="outlined" startIcon={busy === v.id ? <CircularProgress size={14} /> : <IconRestore size={14} />} disabled={busy !== null} onClick={() => restore(v)}>
                           Restore
                         </Button>
-                      )}
+                      ) : null}
                     </TableCell>
                   </TableRow>
                 ))}
