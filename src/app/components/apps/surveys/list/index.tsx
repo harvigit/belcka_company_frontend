@@ -139,8 +139,10 @@ const SurveyList: React.FC = () => {
       setCounts(res.data.counts);
       setManage(!!res.data.access?.manage);
       setSettingsEdit(!!res.data.access?.settings);
-      setTotalRows(res.data.total);
-      setPageCount(Math.ceil(res.data.total / pagination.pageSize));
+      // pagination like the other list APIs: { totalItems, itemCount, itemsPerPage, totalPages, currentPage }
+      const total = res.data.pagination?.totalItems ?? res.data.data.length;
+      setTotalRows(total);
+      setPageCount(res.data.pagination?.totalPages ?? Math.ceil(total / pagination.pageSize));
     } catch (e) {
       toast.error(apiMessage(e, "Could not load the surveys."));
     }
