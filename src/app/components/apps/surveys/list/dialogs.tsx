@@ -6,7 +6,7 @@ import { IconSearch } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
 import { apiMessage } from "../settings/nhf-rates/types";
-import { SurveyOptions, SurveyRow } from "./types";
+import { NO_SURVEYORS_TEXT, SurveyOptions, SurveyRow } from "./types";
 
 const initials = (name: string) =>
   name
@@ -87,7 +87,7 @@ export const AssignDialog: React.FC<{
           ))}
           {!list.length && (
             <Typography color="textSecondary" className="f-14" textAlign="center" py={2}>
-              {surveyors.length ? "No surveyor matches the search." : "No surveyors. A surveyor needs the Surveys permission in the app."}
+              {surveyors.length ? "No surveyor matches the search." : NO_SURVEYORS_TEXT}
             </Typography>
           )}
         </Stack>

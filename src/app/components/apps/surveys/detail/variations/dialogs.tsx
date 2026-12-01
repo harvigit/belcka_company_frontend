@@ -14,6 +14,7 @@ import { apiMessage } from "../../settings/nhf-rates/types";
 import { money } from "../scope";
 import { ElRow, ElementRows, checkRows, newRow, rowOf } from "./ElementRows";
 import { VoDetail, VoSetup, plural } from "./types";
+import { NO_OTHER_SURVEYOR_TEXT, NO_SURVEYORS_TEXT } from "../../list/types";
 
 // Popups opened from the variation popup; each returns to it when it is closed or done.
 
@@ -248,6 +249,7 @@ export const SurveyorDialog: React.FC<Common & { surveyors: Surveyor[] }> = ({ d
         </Typography>
         <FormField label="New surveyor *">
           <SearchSelect
+            noOptionsText={surveyors.some((u) => u.id !== d.variation.surveyor?.id) ? undefined : NO_OTHER_SURVEYOR_TEXT}
             options={surveyors.filter((u) => u.id !== d.variation.surveyor?.id).map((u) => ({ value: u.id, label: `${u.name}${u.id === d.survey.surveyor_id ? " (survey’s surveyor)" : ""}` }))}
             value={to ?? ""}
             placeholder="Choose…"
@@ -292,6 +294,7 @@ export const ReworkDialog: React.FC<Common & { surveyors: Surveyor[] }> = ({ d, 
         <Stack spacing={2}>
           <FormField label="Surveyor">
             <SearchSelect
+              noOptionsText={surveyors.length ? undefined : NO_SURVEYORS_TEXT}
               options={surveyors.map((u) => ({ value: u.id, label: `${u.name}${u.id === cur ? " (checked it)" : u.id === d.survey.surveyor_id ? " (survey’s surveyor)" : ""}` }))}
               value={to ?? ""}
               clearable={false}
