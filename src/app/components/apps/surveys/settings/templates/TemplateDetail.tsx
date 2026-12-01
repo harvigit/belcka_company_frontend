@@ -49,6 +49,7 @@ import { NhfSheet, apiMessage, money, uomLabel } from "../nhf-rates/types";
 import { AddToNhfDrawer, ElementDrawer, NameDrawer } from "./drawers";
 import MultiAddDialog from "./MultiAddDialog";
 import MoveToDialog from "./MoveToDialog";
+import { HowItWorksButton, HowItWorksNotes } from "@/app/components/apps/surveys/shared/HowItWorks";
 import { TemplateDetail as Detail, TplElement, TplNode, countEls, countGroups, pathOf, plural } from "./types";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import { WARN_BG, WARN_BORDER, WARN_TEXT } from "@/app/components/apps/surveys/shared/colors";
@@ -212,6 +213,7 @@ const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
   const [roomId, setRoomId] = useState<number | null>(null);
   const [closed, setClosed] = useState<Record<number, boolean>>({});
   const [q, setQ] = useState("");
+  const [help, setHelp] = useState(false);
   const [nameDlg, setNameDlg] = useState<NameDlg>(null);
   const [elDlg, setElDlg] = useState<{ nodeId: number | null; element: TplElement | null } | null>(null);
   const [addDlg, setAddDlg] = useState<number | null>(null);
@@ -544,11 +546,28 @@ const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
               ))}
             </Menu>
           </Stack>
-          <Stack direction="row" gap={1} ml={{ md: "auto" }} sx={{ display: canEdit ? undefined : "none" }}>
-            <Button variant="outlined" startIcon={<IconEdit size={16} />} onClick={() => setNameDlg({ kind: "rename-template" })}>Rename</Button>
-            <Button variant="outlined" color="error" startIcon={<IconTrash size={16} />} onClick={() => setDel({ kind: "template" })}>Delete</Button>
+          <Stack direction="row" gap={1} ml={{ md: "auto" }} alignItems="center">
+            <HowItWorksButton open={help} onClick={() => setHelp((x) => !x)} />
+            {canEdit && (
+              <>
+                <Button variant="outlined" startIcon={<IconEdit size={16} />} onClick={() => setNameDlg({ kind: "rename-template" })}>Rename</Button>
+                <Button variant="outlined" color="error" startIcon={<IconTrash size={16} />} onClick={() => setDel({ kind: "template" })}>Delete</Button>
+              </>
+            )}
           </Stack>
         </Stack>
+        <HowItWorksNotes
+          open={help}
+          onClose={() => setHelp(false)}
+          sx={{ mx: 2, mb: 1 }}
+          points={[
+            <><b>Areas</b> are on the left (e.g. General, Kitchen). Click one to see its <b>groups</b> and <b>elements</b> on the right.</>,
+            <>Each element has an <b>NHF code</b>. Its description, unit and rate are read from <b>NHF rates</b>; an element whose code is in no NHF sheet shows <b>Add to NHF</b> (no price yet).</>,
+            <><b>Add area</b>, <b>Add group</b> and <b>Add element</b> build the tree. Add element takes one or many rows, and you can paste rows from Excel.</>,
+            <>Tick elements to <b>copy</b>, <b>move</b> or <b>delete</b> them together. Ctrl/⌘+C copies, Ctrl/⌘+V pastes into the open area, Ctrl/⌘+Z undoes (last 10 steps).</>,
+            <>The surveyor sees this same tree in the app, in this order. Changes here apply to <b>new surveys only</b>; surveys already made keep their own copy.</>,
+          ]}
+        />
         <Divider />
 
 

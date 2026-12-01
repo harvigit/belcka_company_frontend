@@ -23,6 +23,61 @@ import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import StatusStepper from "./StatusStepper";
 import { TotalsCards } from "./scope";
+import { HowItWorksButton, HowItWorksNotes } from "../shared/HowItWorks";
+
+// "How it works" for each tab of the survey page; the surveyor (view only) gets their own short version.
+const HELP: Record<string, { office: React.ReactNode[]; surveyor?: React.ReactNode[] }> = {
+  overview: {
+    office: [
+      <>The cards at the top: <b>Total Initial Scope</b> is the approved survey (Priced SOW), <b>Total VOs</b> is the value of the approved variations, and <b>Variations</b> counts them by status (click it to open them).</>,
+      <><b>Scope of Works</b> lists the Initial Scope and every variation with its status, value and client approval, and the <b>Current total</b> = Initial Scope + approved VOs.</>,
+      <><b>Add Variation</b> (after the survey is approved) adds extra work or <b>omits</b> work from the Initial Scope. It starts as a draft; <b>Send</b> puts it in the surveyor&apos;s app.</>,
+      <>While the surveyor has checked nothing yet, you can <b>recall</b> the variation or <b>change the surveyor</b>.</>,
+      <>When the surveyor submits it, open the variation to <b>price</b> its lines (or send it back with a note) and <b>approve</b> it. Approving issues its own document.</>,
+      <>The client&apos;s approval is recorded for the survey and for each variation, with the date and an optional proof file.</>,
+    ],
+    surveyor: [
+      <>The cards show your progress: elements inspected, work needed, not accessible and photos.</>,
+      <>This page is <b>view only</b>. You do the survey and any variation in the <b>Belcka app</b>.</>,
+    ],
+  },
+  pd: {
+    office: [
+      <>The <b>property detail</b> is a PDF about the property, e.g. the void specification. <b>Upload</b>, <b>Replace</b> or <b>Remove</b> it here, or when creating / editing the survey.</>,
+      <>When AI is set up, it reads the details from the PDF; they are shown here read only. <b>Read again</b> tries once more. Without AI the PDF is still saved.</>,
+      <>Turn on <b>Share property detail with the surveyor</b> to show the details in the surveyor&apos;s app. Off: the surveyor sees a short note instead.</>,
+    ],
+    surveyor: [<>The property detail PDF the office shared for this survey, with its details.</>],
+  },
+  ins: {
+    office: [
+      <>What the surveyor recorded in the app, area by area: <b>Work needed</b> (work, quantity, unit, note), <b>No work</b> or <b>Not accessible</b> (with the reason), and the photos.</>,
+      <>Elements and areas <b>added on site</b> are marked. Nothing can be changed here; the surveyor changes it in the app while the survey is in progress or in rework.</>,
+    ],
+    surveyor: [<>What you recorded in the app, area by area, with your photos. To change it, use the app while the survey is in progress or sent back for rework.</>],
+  },
+  qs: {
+    office: [
+      <><b>Start QS review</b> when the surveyor has submitted. Every <b>Work needed</b> element becomes a line to check.</>,
+      <>Open a line to set the <b>NHF code</b>, <b>quantity</b>, <b>unit</b> and <b>base rate</b>. The rate comes from NHF rates by the code. Amount = qty × rate × (1 + the project&apos;s uplift).</>,
+      <><b>Approve</b> the line, or <b>Exclude</b> it with a reason (e.g. Not required, Tenant recharge). <b>Approve selected</b> approves many priced lines at once.</>,
+      <><b>Request rework</b> sends the survey back to the surveyor with your note. Your prices stay; changed lines come back to check again.</>,
+      <><b>Approve survey</b> is possible when every line is approved or excluded. It can issue the Photo Survey Report and the Priced SOW at the same time. VAT (20%) can be added.</>,
+      <><b>Reopen review</b> lets you change an approved survey. It removes the client&apos;s approval; approving again issues the next document version.</>,
+    ],
+  },
+  docs: {
+    office: [
+      <><b>Photo Survey Report</b> and <b>Priced SOW</b> are for the <b>Initial Scope</b> (the survey). They are issued when the survey is approved.</>,
+      <>Each <b>variation</b> gets its own document when it is approved. It never changes the Initial Scope documents.</>,
+      <><b>View</b> opens an issued version; it is locked. <b>Preview</b> appears only when there is something not issued yet (for example changes after Reopen review).</>,
+      <>A change after issue creates the next version, for example v2. The old version stays as <b>superseded</b>. Each version can be printed / saved as PDF or downloaded as CSV.</>,
+    ],
+  },
+  history: {
+    office: [<>Every step of the survey, its documents, the client approval and the variations, with who did it and when. Newest first.</>],
+  },
+};
 
 const TABS = [
   { value: "overview", label: "Overview" },
@@ -48,6 +103,7 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
   const [markClient, setMarkClient] = useState(false);
   const [vo, setVo] = useState<{ id: number; action?: VoAction } | null>(null);
   const [newVo, setNewVo] = useState(false);
+  const [help, setHelp] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -219,13 +275,22 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
           )}
         </Stack>
 
-        <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ mt: 2, borderBottom: 1, borderColor: "divider" }}>
-          {tabs.map((t) => (
-            <Tab key={t.value} value={t.value} label={t.label} />
-          ))}
-        </Tabs>
+        <Stack direction="row" alignItems="center" gap={1} sx={{ mt: 2, borderBottom: 1, borderColor: "divider" }}>
+          <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ flex: 1, minWidth: 0 }}>
+            {tabs.map((t) => (
+              <Tab key={t.value} value={t.value} label={t.label} />
+            ))}
+          </Tabs>
+          <HowItWorksButton open={help} onClick={() => setHelp((x) => !x)} />
+        </Stack>
 
         <Box pt={3}>
+          <HowItWorksNotes
+            open={help}
+            onClose={() => setHelp(false)}
+            sx={{ mb: 3 }}
+            points={(!manage && HELP[tab]?.surveyor) || HELP[tab]?.office || []}
+          />
           {tab === "overview" && <OverviewTab s={s} ins={ins} onTab={setTab} openVariations={openVariations} onDoc={(kind, version) => setDoc({ kind, version })} onMarkClient={() => setMarkClient(true)} onChanged={load} onOpenVo={(id, action) => setVo({ id, action })} onNewVo={() => setNewVo(true)} />}
           {tab === "pd" && <PropertyDetailTab s={s} aiEnabled={!!options?.ai_enabled} onChanged={load} />}
           {tab === "ins" && <InspectionTab s={s} ins={ins} />}

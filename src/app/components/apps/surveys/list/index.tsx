@@ -49,6 +49,7 @@ import ConfirmDialog from "@/app/components/apps/inventory-new/shared/ConfirmDia
 import { CARD_TONE, StatCard } from "@/app/components/apps/vehicles/detail/common";
 import { DriverName } from "@/app/components/apps/vehicles/shared";
 import SurveySettings from "../settings";
+import { HowItWorksButton, HowItWorksNotes } from "../shared/HowItWorks";
 import { apiMessage } from "../settings/nhf-rates/types";
 import SurveyForm from "./SurveyForm";
 import { AssignDialog } from "./dialogs";
@@ -103,6 +104,7 @@ const SurveyList: React.FC = () => {
   const [filters, setFilters] = useState<{ project_id: string; surveyor_id: string }>({ project_id: "", surveyor_id: "" });
   const [options, setOptions] = useState<SurveyOptions | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [help, setHelp] = useState(false);
   const [formFor, setFormFor] = useState<{ id: number | null } | null>(null);
   const [assignFor, setAssignFor] = useState<SurveyRow | null>(null);
   const [clientFor, setClientFor] = useState<number | null>(null);
@@ -346,6 +348,7 @@ const SurveyList: React.FC = () => {
           />
         </Grid>
         <Stack direction="row" alignItems="center" justifyContent="end" gap={1}>
+          <HowItWorksButton open={help} onClick={() => setHelp((x) => !x)} />
           {manage && (
             <Button variant="contained" startIcon={<IconPlus width={18} />} onClick={() => setFormFor({ id: null })}>
               Create survey
@@ -361,6 +364,29 @@ const SurveyList: React.FC = () => {
           )}
         </Stack>
       </Stack>
+      <HowItWorksNotes
+        open={help}
+        onClose={() => setHelp(false)}
+        sx={{ mx: 2, mb: 1.5 }}
+        points={
+          manage === false
+            ? [
+                <>Here are the surveys you are the surveyor of. You do the survey in the <b>Belcka app</b>; this page is view only.</>,
+                <>Open a survey to see its property detail, what you recorded in the inspection, and its history. Prices are not shown here.</>,
+                <>If the QS sends a survey back for <b>rework</b>, it shows as In progress with the QS note. Change it in the app and submit again.</>,
+              ]
+            : [
+                <><b>Create survey</b>: pick the project and address, name it, choose the <b>template</b> (the checklist), then the surveyor and the date. A property detail PDF is optional.</>,
+                <>No surveyor = <b>Draft</b>. With a surveyor it is <b>Assigned</b> and appears in that surveyor&apos;s app. You can edit, assign or delete it until the surveyor starts.</>,
+                <>The surveyor inspects every element in the app (<b>Work needed</b>, <b>No work</b> or <b>Not accessible</b>, with photos) and submits it. It then shows under <b>Submitted / QS</b>.</>,
+                <>The QS prices it on the survey page (<b>QS pricing</b> tab), can send it back for <b>rework</b>, and <b>approves</b> it. Approving issues the Photo Survey Report and the Priced SOW.</>,
+                <>An approved survey waits under <b>Awaiting client</b> until you record the client&apos;s approval (⋮ › <b>Mark client approved</b>).</>,
+                <>Extra or removed work after approval is a <b>variation</b> (VO-001, VO-002 …), made on the survey page. The surveyor checks it in the app, then it shows under <b>VOs to price</b>.</>,
+                <>The tiles filter the list. In ⋮ the <b>next step</b> of each survey is ready to click (e.g. Start review, Price VO-001).</>,
+                <>⚙ <b>Settings</b> holds the templates, NHF rates and units. Only a company admin can change them.</>,
+              ]
+        }
+      />
       <Divider />
       {!loading && !data.length ? (
         <Box sx={{ py: 6, px: 2, textAlign: "center" }}>

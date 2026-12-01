@@ -23,7 +23,7 @@ import { IconEdit, IconPlus, IconTrash } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
 import SearchField from "@/app/components/apps/surveys/shared/SearchField";
-import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
+import { HowItWorksButton, HowItWorksNotes } from "@/app/components/apps/surveys/shared/HowItWorks";
 import ConfirmDialog from "@/app/components/apps/inventory-new/shared/ConfirmDialog";
 import FormDrawer from "@/app/components/apps/inventory-new/shared/FormDrawer";
 import FormField from "@/app/components/apps/inventory-new/shared/FormField";
@@ -46,6 +46,7 @@ const Units: React.FC = () => {
   const [err, setErr] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [del, setDel] = useState<UnitRow | null>(null);
+  const [help, setHelp] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -121,12 +122,24 @@ const Units: React.FC = () => {
     <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <Stack mx={2} mb={2} direction={{ xs: "column", sm: "row" }} justifyContent="space-between" gap={1}>
         <SearchField placeholder="Search units..." value={q} onChange={setQ} sx={{ minWidth: { sm: 280 } }} />
-        {canEdit && <Button variant="contained" startIcon={<IconPlus width={18} />} onClick={() => open("new")}>Add unit</Button>}
+        <Stack direction="row" alignItems="center" justifyContent="end" gap={1}>
+          <HowItWorksButton open={help} onClick={() => setHelp((x) => !x)} />
+          {canEdit && <Button variant="contained" startIcon={<IconPlus width={18} />} onClick={() => open("new")}>Add unit</Button>}
+        </Stack>
       </Stack>
-      <Alert severity="info" sx={{ mx: 2, mb: 2 }}>
-        Units are used on template elements, NHF codes and in the surveyor app. The <b>code</b> is what is saved; the <b>label</b> is what people see.
-        <b> Other ways to write it</b> (e.g. m2, sqm) are matched when rows are pasted or imported from Excel. A unit that is in use cannot be deleted or get a new code.
-      </Alert>
+      <HowItWorksNotes
+        open={help}
+        onClose={() => setHelp(false)}
+        sx={{ mx: 2, mb: 2 }}
+        points={[
+          <>Units are used on <b>template elements</b>, <b>NHF codes</b>, in <b>QS pricing</b> and in the <b>surveyor app</b>.</>,
+          <>The <b>code</b> is what is saved (e.g. sm); the <b>label</b> is what people see (e.g. m²).</>,
+          <><b>Other ways to write it</b> (e.g. m2, sqm) are matched when rows are pasted or imported from Excel, so they land on the right unit.</>,
+          <>The <b>default unit</b> is used for new rows when no unit is chosen. Only one unit is the default.</>,
+          <>A unit that is <b>in use</b> cannot be deleted or get a new code. The <b>Used by</b> column shows where it is used.</>,
+          <>Only a company admin can add, edit or delete units; other office users see this list as view only.</>,
+        ]}
+      />
       <Divider />
       {!rows ? (
         <Box textAlign="center" py={6}><CircularProgress size={28} /></Box>

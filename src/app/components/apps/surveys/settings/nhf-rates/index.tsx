@@ -5,7 +5,6 @@ import {
   Box,
   Button,
   CircularProgress,
-  Collapse,
   Divider,
   Grid,
   IconButton,
@@ -23,7 +22,6 @@ import {
   IconDotsVertical,
   IconEdit,
   IconFileImport,
-  IconInfoCircle,
   IconPlus,
   IconTrash,
   IconUpload,
@@ -45,6 +43,7 @@ import ConfirmDialog from "@/app/components/apps/inventory-new/shared/ConfirmDia
 import ImportDialog from "./ImportDialog";
 import { CodeDrawer, SheetDrawer, VersionsDialog } from "./Dialogs";
 import MultiCodeDialog from "./MultiCodeDialog";
+import { HowItWorksButton, HowItWorksNotes } from "@/app/components/apps/surveys/shared/HowItWorks";
 import { NhfCode, NhfSheet, apiMessage, money, shortDate, uomLabel } from "./types";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import { useSettingsAccess } from "../access";
@@ -312,32 +311,31 @@ const NhfRates: React.FC = () => {
           </>
         )}
         <Stack direction="row" gap={1} ml={{ md: "auto" }} alignItems="center">
-          <Button color="inherit" startIcon={<IconInfoCircle size={18} />} onClick={() => setShowNotes((x) => !x)} sx={{ color: "text.secondary" }}>
-            How it works
-          </Button>
+          <HowItWorksButton open={showNotes} onClick={() => setShowNotes((x) => !x)} />
           {canEdit && (
-            <Button variant="contained" startIcon={<IconUpload width={18} />} onClick={() => setImportFor(null)}>
+            <Button variant="contained" startIcon={<IconUpload width={18} />} onClick={() => setImportFor(null)} sx={{ whiteSpace: "nowrap", flexShrink: 0 }}>
               Upload NHF sheet
             </Button>
           )}
         </Stack>
       </Stack>
 
-      <Collapse in={showNotes}>
-        <Alert severity="info" icon={<IconInfoCircle size={20} />} onClose={() => setShowNotes(false)} sx={{ mx: 2, mb: 2 }}>
-          <Box component="ul" sx={{ m: 0, pl: 2, "& li": { mb: 0.5 } }}>
-            <li><b>One list per uploaded NHF sheet.</b> The name is the sheet tab name in the Excel (e.g. “NHF 7.2”); you can rename it.</li>
-            <li><b>The code is the link.</b> Templates keep only the code; the description, UOM and rate are read from here, so a change here shows in every template at once.</li>
-            <li><b>Base rate only.</b> The sheet’s UPLIFT and PRICE columns are not imported. Uplift is set on each project (Project › Settings).</li>
-            <li><b>Versions, nothing is lost.</b> Uploading the same sheet again makes a new version (v1 → v2). Old versions stay under ⋮ › Versions and can be restored.</li>
-            <li><b>New sheet name = new entry.</b> Uploading a sheet with a new tab name (e.g. “NHF 8.0”) adds it to the dropdown. Other sheets stay as they are.</li>
-            <li><b>Two sheets, same code?</b> The sheet with the later effective date is used. Every code in the file is added, including the company DCK… codes; a code without a rate (e.g. DCK105) is skipped – add it with <b>Add element</b>.</li>
-            <li><b>Add by hand.</b> <b>Add element</b> adds one or many codes to the selected sheet only. Any code can be edited or deleted.</li>
-            <li><b>Show or hide columns.</b> Use the eye button to choose the columns you see. Code is always shown, and your choice is remembered.</li>
-            <li><b>Template import is separate.</b> A template brings only areas, groups and elements with their codes. The rate shows because the code is found here.</li>
-          </Box>
-        </Alert>
-      </Collapse>
+      <HowItWorksNotes
+        open={showNotes}
+        onClose={() => setShowNotes(false)}
+        sx={{ mx: 2, mb: 2 }}
+        points={[
+          <><b>One list per uploaded NHF sheet.</b> The name is the sheet tab name in the Excel (e.g. “NHF 7.2”); you can rename it.</>,
+          <><b>The code is the link.</b> Templates keep only the code; the description, UOM and rate are read from here, so a change here shows in every template at once.</>,
+          <><b>Base rate only.</b> The sheet’s UPLIFT and PRICE columns are not imported. Uplift is set on each project (Project › Settings).</>,
+          <><b>Versions, nothing is lost.</b> Uploading the same sheet again makes a new version (v1 → v2). Old versions stay under ⋮ › Versions and can be restored.</>,
+          <><b>New sheet name = new entry.</b> Uploading a sheet with a new tab name (e.g. “NHF 8.0”) adds it to the dropdown. Other sheets stay as they are.</>,
+          <><b>Two sheets, same code?</b> The sheet with the later effective date is used. Every code in the file is added, including the company DCK… codes; a code without a rate (e.g. DCK105) is skipped – add it with <b>Add element</b>.</>,
+          <><b>Add by hand.</b> <b>Add element</b> adds one or many codes to the selected sheet only. Any code can be edited or deleted.</>,
+          <><b>Show or hide columns.</b> Use the eye button to choose the columns you see. Code is always shown, and your choice is remembered.</>,
+          <><b>Template import is separate.</b> A template brings only areas, groups and elements with their codes. The rate shows because the code is found here.</>,
+        ]}
+      />
 
       {!sheets.length ? (
         <EmptyState />

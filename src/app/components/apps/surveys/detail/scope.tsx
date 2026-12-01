@@ -45,7 +45,7 @@ const IconBox: React.FC<{ tone: string; bg: string; children: React.ReactNode }>
 export const TotalsCards: React.FC<{ scope: ScopeOfWorks; onVariations: () => void }> = ({ scope, onVariations }) => {
   const vs = scope.variations;
   const byStatus = Object.entries(VO_STATUS)
-    .map(([k, m]) => [m.label.toLowerCase(), vs.filter((v) => v.status === k).length] as const)
+    .map(([k, m]) => [m.label.toLowerCase().replace(/\bqs\b/, "QS"), vs.filter((v) => v.status === k).length] as const)
     .filter(([, n]) => n)
     .map(([l, n]) => `${n} ${l}`)
     .join(" · ");

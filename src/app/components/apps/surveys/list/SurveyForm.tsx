@@ -56,7 +56,7 @@ const emptyForm = (reference = ""): Form => ({
   address_id: null,
   template_id: null,
   surveyor_id: null,
-  survey_date: today(),
+  survey_date: "",
   notes: "",
 });
 const SECTIONS = [

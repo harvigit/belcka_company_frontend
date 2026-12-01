@@ -27,6 +27,7 @@ import TemplateDetail from "./TemplateDetail";
 import { TemplateRow, plural } from "./types";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import { useSettingsAccess } from "../access";
+import { HowItWorksButton, HowItWorksNotes } from "@/app/components/apps/surveys/shared/HowItWorks";
 
 const columnHelper = createColumnHelper<TemplateRow>();
 const num = (v: number) => <Typography className="f-14">{v.toLocaleString("en-GB")}</Typography>;
@@ -43,6 +44,7 @@ const Templates: React.FC = () => {
   const [importOpen, setImportOpen] = useState(false);
   const [toDelete, setToDelete] = useState<TemplateRow | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [help, setHelp] = useState(false);
 
   const fetchTemplates = async () => {
     setLoading(true);
@@ -155,15 +157,33 @@ const Templates: React.FC = () => {
         <Grid display="flex" gap={1} alignItems="center">
           <SearchField placeholder="Search templates..." value={searchTerm} onChange={setSearchTerm} sx={{ minWidth: { sm: 280 } }} />
         </Grid>
-        <Stack direction="row" alignItems="center" justifyContent="end" gap={1} sx={{ display: canEdit ? undefined : "none" }}>
-          <Button variant="outlined" startIcon={<IconFileImport width={18} />} onClick={() => setImportOpen(true)}>
-            Import from Excel
-          </Button>
-          <Button variant="contained" startIcon={<IconPlus width={18} />} onClick={() => setNameDlg({ row: null })}>
-            Add template
-          </Button>
+        <Stack direction="row" alignItems="center" justifyContent="end" gap={1}>
+          <HowItWorksButton open={help} onClick={() => setHelp((x) => !x)} />
+          {canEdit && (
+            <>
+              <Button variant="outlined" startIcon={<IconFileImport width={18} />} onClick={() => setImportOpen(true)}>
+                Import from Excel
+              </Button>
+              <Button variant="contained" startIcon={<IconPlus width={18} />} onClick={() => setNameDlg({ row: null })}>
+                Add template
+              </Button>
+            </>
+          )}
         </Stack>
       </Stack>
+      <HowItWorksNotes
+        open={help}
+        onClose={() => setHelp(false)}
+        sx={{ mx: 2, mb: 2 }}
+        points={[
+          <>A <b>template</b> is the checklist the surveyor works through: <b>areas</b> (e.g. Kitchen) › <b>groups</b> › <b>elements</b>, each element with its NHF code.</>,
+          <>Every new survey copies the template it is created with. Changing a template later does not change surveys already made.</>,
+          <><b>Import from Excel</b> builds a template from a sheet (area, group, element, code). <b>Add template</b> starts an empty one to fill by hand.</>,
+          <>The template keeps only the <b>code</b>. The description, unit and rate come from <b>NHF rates</b>, so a rate change there shows here at once.</>,
+          <><b>NHF check</b> shows how many elements have a code that is in no NHF sheet (no price yet). Open the template to fix them.</>,
+          <>Deleting a template removes it from new surveys only; surveys already made keep their copy. Only a company admin can add, change or delete templates.</>,
+        ]}
+      />
       <Divider />
       <InventoryTable table={table} loading={loading} rowCount={data.length} />
       <Divider />

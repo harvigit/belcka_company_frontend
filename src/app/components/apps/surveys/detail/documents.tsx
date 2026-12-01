@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Grid, LinearProgress, Paper, Stack, Tooltip, Typography } from "@mui/material";
-import { IconBook, IconCamera, IconCheck, IconCurrencyPound, IconDownload, IconEye, IconFileText, IconListDetails, IconLock } from "@tabler/icons-react";
+import { IconCamera, IconCheck, IconCurrencyPound, IconDownload, IconEye, IconFileText, IconListDetails, IconLock } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
 import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
@@ -225,27 +225,9 @@ export const DocumentsTab: React.FC<{ s: SurveyDetail; onChanged: () => void }> 
           Documents
         </Typography>
         <Typography variant="body2" color="textSecondary" sx={{ ml: { sm: "auto" } }}>
-          Issued versions are locked. A change after issue creates the next version.
+          Issued versions are locked. A change after issue creates the next version. See <b>How it works</b> above.
         </Typography>
       </Stack>
-
-      <Box sx={{ px: 2, pt: 1.5 }}>
-        <Alert severity="info" icon={<IconBook size={20} />}>
-          <b>How documents work</b>
-          <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.25, "& li": { my: 0.25 } }}>
-            <li>
-              <b>Photo Survey Report</b> and <b>Priced SOW</b> are for the <b>Initial Scope</b> (the survey). They are issued when the survey is approved.
-            </li>
-            <li>
-              Each <b>variation</b> gets its own document when it is approved. It never changes the Initial Scope documents.
-            </li>
-            <li>
-              <b>View</b> opens an issued version – it is locked. <b>Preview</b> appears only when there is something not issued yet (for example changes after Reopen review); it shows that data before it is issued.
-            </li>
-            <li>A change after issue (Reopen review) creates the next version, for example v2. The old version stays as superseded.</li>
-          </Box>
-        </Alert>
-      </Box>
 
       <Grid container spacing={1.5} sx={{ p: 2 }}>
         {d.documents.map((info) => (
