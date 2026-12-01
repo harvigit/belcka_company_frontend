@@ -3,31 +3,93 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Box, Button, CardContent, CircularProgress, Grid, IconButton, Stack, Tab, Tabs, Tooltip, Typography } from "@mui/material";
-import { IconArrowLeft, IconEdit, IconTrash, IconUsers } from "@tabler/icons-react";
+import { IconArrowLeft, IconCheck, IconCurrencyPound, IconEdit } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
 import BlankCard from "@/app/components/shared/BlankCard";
 import { StatTile } from "@/app/components/apps/vehicles/shared/common";
-import ConfirmDialog from "@/app/components/apps/inventory-new/shared/ConfirmDialog";
 import { apiMessage } from "../settings/nhf-rates/types";
 import SurveyForm from "../list/SurveyForm";
-import { AssignDialog } from "../list/dialogs";
-import { InspectionData, STATUS_META, SurveyDetail, SurveyOptions, SurveyRow, SurveyStatus } from "../list/types";
+
+import { InspectionData, STATUS_META, SurveyDetail, SurveyOptions } from "../list/types";
 import { HistoryTab, InspectionTab, OverviewTab, PropertyDetailTab } from "./tabs";
-import QsPricingTab from "./qs-tab";
+import QsPricing from "./qs-pricing";
+import { DocViewer, DocumentsTab } from "./documents";
+import { ClientApprovalDialog } from "./client-approval";
+import VariationDialog from "./variations/VariationDialog";
+import NewVariation from "./variations/NewVariation";
+import { VoAction } from "./variations/types";
 import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import StatusStepper from "./StatusStepper";
+import { TotalsCards } from "./scope";
+import { HowItWorksButton, HowItWorksNotes } from "../shared/HowItWorks";
+
+// "How it works" for each tab of the survey page; the surveyor (view only) gets their own short version.
+const HELP: Record<string, { office: React.ReactNode[]; surveyor?: React.ReactNode[] }> = {
+  overview: {
+    office: [
+      <>The cards at the top: <b>Total Initial Scope</b> is the approved survey (Priced SOW), <b>Total VOs</b> is the value of the approved variations, and <b>Variations</b> counts them by status (click it to open them).</>,
+      <><b>Scope of Works</b> lists the Initial Scope and every variation with its status, value and client approval, and the <b>Current total</b> = Initial Scope + approved VOs.</>,
+      <><b>Add Variation</b> (after the survey is approved) adds extra work or <b>omits</b> work from the Initial Scope. It starts as a draft; <b>Send</b> puts it in the surveyor&apos;s app.</>,
+      <>While the surveyor has checked nothing yet, you can <b>recall</b> the variation or <b>change the surveyor</b>.</>,
+      <>When the surveyor submits it, open the variation to <b>price</b> its lines (or send it back with a note) and <b>approve</b> it. Approving issues its own document.</>,
+      <>The client&apos;s approval is recorded for the survey and for each variation, with the date and an optional proof file.</>,
+    ],
+    surveyor: [
+      <>The cards show your progress: elements inspected, work needed, not accessible and photos.</>,
+      <>This page is <b>view only</b>. You do the survey and any variation in the <b>Belcka app</b>.</>,
+    ],
+  },
+  pd: {
+    office: [
+      <>The <b>property detail</b> is a PDF about the property, e.g. the void specification. <b>Upload</b>, <b>Replace</b> or <b>Remove</b> it here, or when creating / editing the survey.</>,
+      <>When AI is set up, it reads the details from the PDF; they are shown here read only. <b>Read again</b> tries once more. Without AI the PDF is still saved.</>,
+      <>Turn on <b>Share property detail with the surveyor</b> to show the details in the surveyor&apos;s app. Off: the surveyor sees a short note instead.</>,
+    ],
+    surveyor: [<>The property detail PDF the office shared for this survey, with its details.</>],
+  },
+  ins: {
+    office: [
+      <>What the surveyor recorded in the app, area by area: <b>Work needed</b> (work, quantity, unit, note), <b>No work</b> or <b>Not accessible</b> (with the reason), and the photos.</>,
+      <>Elements and areas <b>added on site</b> are marked. Nothing can be changed here; the surveyor changes it in the app while the survey is in progress or in rework.</>,
+    ],
+    surveyor: [<>What you recorded in the app, area by area, with your photos. To change it, use the app while the survey is in progress or sent back for rework.</>],
+  },
+  qs: {
+    office: [
+      <><b>Start QS review</b> when the surveyor has submitted. Every <b>Work needed</b> element becomes a line to check.</>,
+      <>Open a line to set the <b>NHF code</b>, <b>quantity</b>, <b>unit</b> and <b>base rate</b>. The rate comes from NHF rates by the code. Amount = qty × rate × (1 + the project&apos;s uplift).</>,
+      <><b>Approve</b> the line, or <b>Exclude</b> it with a reason (e.g. Not required, Tenant recharge). <b>Approve selected</b> approves many priced lines at once.</>,
+      <><b>Request rework</b> sends the survey back to the surveyor with your note. Your prices stay; changed lines come back to check again.</>,
+      <><b>Approve survey</b> is possible when every line is approved or excluded. It can issue the Photo Survey Report and the Priced SOW at the same time. VAT (20%) can be added.</>,
+      <><b>Reopen review</b> lets you change an approved survey. It removes the client&apos;s approval; approving again issues the next document version.</>,
+    ],
+  },
+  docs: {
+    office: [
+      <><b>Photo Survey Report</b> and <b>Priced SOW</b> are for the <b>Initial Scope</b> (the survey). They are issued when the survey is approved.</>,
+      <>Each <b>variation</b> gets its own document when it is approved. It never changes the Initial Scope documents.</>,
+      <><b>View</b> opens an issued version; it is locked. <b>Preview</b> appears only when there is something not issued yet (for example changes after Reopen review).</>,
+      <>A change after issue creates the next version, for example v2. The old version stays as <b>superseded</b>. Each version can be printed / saved as PDF or downloaded as CSV.</>,
+    ],
+  },
+  history: {
+    office: [<>Every step of the survey, its documents, the client approval and the variations, with who did it and when. Newest first.</>],
+  },
+};
 
 const TABS = [
   { value: "overview", label: "Overview" },
   { value: "pd", label: "Property detail" },
   { value: "ins", label: "Inspection" },
-  { value: "qs", label: "QS pricing" },
+  { value: "qs", label: "QS pricing", office: true },
+  { value: "docs", label: "Documents", office: true },
   { value: "history", label: "History" },
 ];
 
-// Survey page (Admin): status, what the surveyor recorded, property detail and history.
+// Survey page, the same as the demo: header with the next action, status steps, totals, then the tabs.
+// The office (admin or Surveys "Web") manages; a surveyor who opens the web sees their survey without prices, view only.
 const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
   const router = useRouter();
   const [s, setS] = useState<SurveyDetail | null>(null);
@@ -36,9 +98,12 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
   const [missing, setMissing] = useState(false);
   const [tab, setTab] = useState("overview");
   const [editOpen, setEditOpen] = useState(false);
-  const [assignOpen, setAssignOpen] = useState(false);
-  const [askDelete, setAskDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [openVariations, setOpenVariations] = useState(false);
+  const [doc, setDoc] = useState<{ kind: "report" | "sow"; version: number } | null>(null);
+  const [markClient, setMarkClient] = useState(false);
+  const [vo, setVo] = useState<{ id: number; action?: VoAction } | null>(null);
+  const [newVo, setNewVo] = useState(false);
+  const [help, setHelp] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -50,6 +115,16 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
       else toast.error(apiMessage(e, "Could not load the survey."));
     }
   }, [surveyId]);
+
+  // ?tab=qs (from the list's next step) opens that tab
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const want = q.get("tab");
+    if (want && TABS.some((x) => x.value === want)) setTab(want);
+    // ?vo=ID (the list's "Price VO-00n") opens that variation
+    const voId = Number(q.get("vo"));
+    if (voId > 0) setVo({ id: voId });
+  }, []);
 
   const loadOptions = useCallback(async () => {
     try {
@@ -66,17 +141,18 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
     loadOptions();
   }, [surveyId, load, loadOptions]);
 
-  const remove = async () => {
-    if (!s) return;
-    setDeleting(true);
-    try {
-      const res = await api.delete(`surveys/${s.id}`);
-      toast.success(res.data.message);
-      router.push("/apps/surveys/list");
-    } catch (e) {
-      toast.error(apiMessage(e, "Could not delete the survey."));
-      setDeleting(false);
+  // Start review moves the survey to QS review; both open the QS pricing tab
+  const qsReview = async (start: boolean) => {
+    if (start) {
+      try {
+        await api.post(`survey-qs/${surveyId}/start`);
+      } catch (e) {
+        toast.error(apiMessage(e, "Could not start the review."));
+        return;
+      }
+      await load();
     }
+    setTab("qs");
   };
 
   if (missing)
@@ -105,7 +181,8 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
       </BlankCard>
     );
 
-  const asRow = { id: s.id, reference: s.reference, title: s.title, address: s.address, surveyor: s.surveyor } as unknown as SurveyRow;
+  const manage = s.access.manage;
+  const tabs = TABS.filter((x) => manage || !x.office);
 
   return (
     <BlankCard>
@@ -123,26 +200,39 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
                 {s.reference} · {s.title}
               </Typography>
               <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap mt={0.5}>
-                <Chip size="small" color={STATUS_META[s.status].color} label={s.status_label} />
                 <Typography variant="body2" color="textSecondary">
                   {s.address?.name ?? "–"} · {s.project?.name ?? ""}
                 </Typography>
+                <Chip size="small" color={STATUS_META[s.status].color} label={s.status_label} />
+                {s.client_approval && (
+                  <Chip size="small" variant="outlined" color={s.client_approval.approved ? "success" : "warning"} label={s.client_approval.approved ? "Client approved" : "Awaiting client"} />
+                )}
+                {s.open_variation && <Chip size="small" variant="outlined" color="secondary" label={s.open_variation.label} />}
               </Stack>
             </Box>
           </Stack>
-          {s.editable && (
+          {manage && (
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-              <Button variant="outlined" startIcon={<IconEdit size={16} />} onClick={() => setEditOpen(true)}>
-                Edit survey
-              </Button>
-              <Button variant="outlined" startIcon={<IconUsers size={16} />} onClick={() => setAssignOpen(true)}>
-                {s.surveyor ? "Change surveyor" : "Assign surveyor"}
-              </Button>
-              <Tooltip title="Delete">
-                <IconButton color="error" onClick={() => setAskDelete(true)}>
-                  <IconTrash size={20} />
-                </IconButton>
-              </Tooltip>
+              {s.status === "submitted" && (
+                <Button variant="contained" startIcon={<IconCurrencyPound size={16} />} onClick={() => qsReview(true)}>
+                  Start QS review
+                </Button>
+              )}
+              {s.status === "qs_review" && (
+                <Button variant="contained" startIcon={<IconCurrencyPound size={16} />} onClick={() => qsReview(false)}>
+                  Continue QS review
+                </Button>
+              )}
+              {s.client_approval && !s.client_approval.approved && (
+                <Button variant="contained" color="success" startIcon={<IconCheck size={16} />} onClick={() => setMarkClient(true)}>
+                  Mark client approved
+                </Button>
+              )}
+              {s.editable && (
+                <Button variant="contained" startIcon={<IconEdit size={16} />} onClick={() => setEditOpen(true)}>
+                  Edit survey
+                </Button>
+              )}
             </Stack>
           )}
         </Stack>
@@ -157,45 +247,86 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
             </Alert>
           )}
 
-          {/* numbers */}
-          <Grid container spacing={2}>
-            <Grid size={{ xs: 6, md: 3 }}>
-              <StatTile
-                label="Elements inspected"
-                value={ins ? `${ins.progress.inspected} / ${ins.progress.total}` : "–"}
-                sub={ins ? `${ins.rooms.length} ${ins.rooms.length === 1 ? "room" : "rooms"}` : undefined}
-              />
+          {/* totals (office) or inspection numbers (surveyor, no prices) */}
+          {manage && s.scope ? (
+            <TotalsCards
+              scope={s.scope}
+              onVariations={() => {
+                setTab("overview");
+                setOpenVariations(true);
+                setTimeout(() => document.getElementById("scope-of-works")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+              }}
+            />
+          ) : (
+            <Grid container spacing={2}>
+              <Grid size={{ xs: 6, md: 3 }}>
+                <StatTile label="Elements inspected" value={ins ? `${ins.progress.inspected} / ${ins.progress.total}` : "–"} sub={ins ? `${ins.rooms.length} ${ins.rooms.length === 1 ? "area" : "areas"}` : undefined} />
+              </Grid>
+              <Grid size={{ xs: 6, md: 3 }}>
+                <StatTile label="Work needed" value={ins?.summary.work ?? "–"} sub="elements" />
+              </Grid>
+              <Grid size={{ xs: 6, md: 3 }}>
+                <StatTile label="Not accessible" value={ins?.summary.na ?? "–"} sub="elements" />
+              </Grid>
+              <Grid size={{ xs: 6, md: 3 }}>
+                <StatTile label="Photos" value={ins?.photos ?? "–"} sub="on works and elements" />
+              </Grid>
             </Grid>
-            <Grid size={{ xs: 6, md: 3 }}>
-              <StatTile label="Works" value={ins?.works.length ?? "–"} sub={ins ? `${ins.verified} verified · ${ins.estimated} estimated` : undefined} />
-            </Grid>
-            <Grid size={{ xs: 6, md: 3 }}>
-              <StatTile label="Not accessible" value={ins?.summary.na ?? "–"} sub="elements" />
-            </Grid>
-            <Grid size={{ xs: 6, md: 3 }}>
-              <StatTile
-                label="Photos"
-                value={ins?.photos ?? "–"}
-                sub={ins?.summary.added_on_site ? `${ins.summary.added_on_site} ${ins.summary.added_on_site === 1 ? "element" : "elements"} added on site` : "on works and elements"}
-              />
-            </Grid>
-          </Grid>
+          )}
         </Stack>
 
-        <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ mt: 2, borderBottom: 1, borderColor: "divider" }}>
-          {TABS.map((t) => (
-            <Tab key={t.value} value={t.value} label={t.label} />
-          ))}
-        </Tabs>
+        <Stack direction="row" alignItems="center" gap={1} sx={{ mt: 2, borderBottom: 1, borderColor: "divider" }}>
+          <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ flex: 1, minWidth: 0 }}>
+            {tabs.map((t) => (
+              <Tab key={t.value} value={t.value} label={t.label} />
+            ))}
+          </Tabs>
+          <HowItWorksButton open={help} onClick={() => setHelp((x) => !x)} />
+        </Stack>
 
         <Box pt={3}>
-          {tab === "overview" && <OverviewTab s={s} ins={ins} onTab={setTab} />}
+          <HowItWorksNotes
+            open={help}
+            onClose={() => setHelp(false)}
+            sx={{ mb: 3 }}
+            points={(!manage && HELP[tab]?.surveyor) || HELP[tab]?.office || []}
+          />
+          {tab === "overview" && <OverviewTab s={s} ins={ins} onTab={setTab} openVariations={openVariations} onDoc={(kind, version) => setDoc({ kind, version })} onMarkClient={() => setMarkClient(true)} onChanged={load} onOpenVo={(id, action) => setVo({ id, action })} onNewVo={() => setNewVo(true)} />}
           {tab === "pd" && <PropertyDetailTab s={s} aiEnabled={!!options?.ai_enabled} onChanged={load} />}
           {tab === "ins" && <InspectionTab s={s} ins={ins} />}
-          {tab === "qs" && <QsPricingTab surveyId={s.id} />}
+          {tab === "qs" && manage && <QsPricing surveyId={s.id} ins={ins} onChanged={load} awaitingClient={!!s.client_approval && !s.client_approval.approved} onMarkClient={() => setMarkClient(true)} />}
+          {tab === "docs" && manage && <DocumentsTab s={s} onChanged={load} />}
           {tab === "history" && <HistoryTab s={s} />}
         </Box>
       </CardContent>
+
+      {manage && <DocViewer surveyId={s.id} reference={s.reference} doc={doc} onClose={() => setDoc(null)} />}
+      {manage && vo && <VariationDialog key={`${vo.id}-${vo.action ?? ""}`} surveyId={s.id} voId={vo.id} action={vo.action} surveyors={options?.surveyors ?? []} onClose={() => setVo(null)} onChanged={load} />}
+      {manage && (
+        <NewVariation
+          open={newVo}
+          survey={{ id: s.id, reference: s.reference, title: s.title, surveyor_id: s.surveyor?.id ?? null }}
+          surveyors={options?.surveyors ?? []}
+          onClose={() => setNewVo(false)}
+          onCreated={() => {
+            setNewVo(false);
+            setTab("overview");
+            setOpenVariations(true);
+            load();
+          }}
+        />
+      )}
+      {manage && (
+        <ClientApprovalDialog
+          surveyId={markClient ? s.id : null}
+          info={{ reference: s.reference, sowVersion: s.scope?.initial.sow?.version ?? null, total: s.scope?.initial.total ?? null }}
+          onClose={() => setMarkClient(false)}
+          onSaved={() => {
+            setMarkClient(false);
+            load();
+          }}
+        />
+      )}
 
       <SurveyForm
         open={editOpen}
@@ -207,30 +338,6 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
           load();
           loadOptions();
         }}
-      />
-      <AssignDialog
-        survey={assignOpen ? asRow : null}
-        surveyors={options?.surveyors ?? []}
-        onClose={() => setAssignOpen(false)}
-        onAssigned={() => {
-          setAssignOpen(false);
-          load();
-          loadOptions();
-        }}
-      />
-      <ConfirmDialog
-        open={askDelete}
-        title="Delete survey"
-        confirmLabel="Delete"
-        confirmColor="error"
-        busy={deleting}
-        onClose={() => setAskDelete(false)}
-        onConfirm={remove}
-        message={
-          <>
-            Delete <b>{s.reference}</b> · {s.title}?
-          </>
-        }
       />
     </BlankCard>
   );

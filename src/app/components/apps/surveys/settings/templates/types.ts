@@ -22,7 +22,6 @@ export type TplElement = {
   description: string | null;
   custom_rate: number | null;
   default_qty: number | null;
-  vo_main: "Main" | "VO";
   comment: string | null;
   nhf: { found: true; sheet_id: number; sheet_name: string; rate: number | null; short_name: string | null; uom: string | null } | { found: false } | null;
   rate: number | null;
@@ -44,7 +43,6 @@ export type TplSkipped = {
   code: string | null;
   uom: string | null;
   qty: number | null;
-  vo_main: "Main" | "VO";
   comment: string | null;
   in_nhf: boolean;
 };
@@ -67,6 +65,8 @@ export type NhfHit = {
   rate: number | null;
   sheet_id: number;
   sheet_name: string;
+  /** best = every searched word found, close = some words */
+  match?: "best" | "close";
 };
 
 export const countEls = (n: TplNode): number => n.elements.length + n.children.reduce((a, c) => a + countEls(c), 0);

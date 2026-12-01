@@ -7,16 +7,15 @@ import {
   Divider,
   Grid,
   IconButton,
-  InputAdornment,
   Stack,
-  TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
 import { createColumnHelper } from "@tanstack/react-table";
-import { IconEdit, IconEye, IconFileImport, IconPlus, IconSearch, IconTrash } from "@tabler/icons-react";
+import { IconEdit, IconEye, IconFileImport, IconPlus, IconTrash } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
+import SearchField from "@/app/components/apps/surveys/shared/SearchField";
 import { useServerTable } from "@/hooks/useServerTable";
 import TablePaginationFooter from "@/app/components/common/TablePaginationFooter";
 import InventoryTable from "@/app/components/apps/inventory-new/shared/InventoryTable";
@@ -27,12 +26,15 @@ import ImportTemplateDialog from "./ImportTemplateDialog";
 import TemplateDetail from "./TemplateDetail";
 import { TemplateRow, plural } from "./types";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
+import { useSettingsAccess } from "../access";
+import { HowItWorksButton, HowItWorksNotes } from "@/app/components/apps/surveys/shared/HowItWorks";
 
 const columnHelper = createColumnHelper<TemplateRow>();
 const num = (v: number) => <Typography className="f-14">{v.toLocaleString("en-GB")}</Typography>;
 
 // Survey › Settings › Templates: the list; a template opens in the same place.
 const Templates: React.FC = () => {
+  const { canEdit } = useSettingsAccess();
   const [openId, setOpenId] = useState<number | null>(null);
   const [all, setAll] = useState<TemplateRow[]>([]);
   const [data, setData] = useState<TemplateRow[]>([]);
@@ -42,6 +44,7 @@ const Templates: React.FC = () => {
   const [importOpen, setImportOpen] = useState(false);
   const [toDelete, setToDelete] = useState<TemplateRow | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [help, setHelp] = useState(false);
 
   const fetchTemplates = async () => {
     setLoading(true);
@@ -73,7 +76,7 @@ const Templates: React.FC = () => {
         </Box>
       ),
     }),
-    columnHelper.accessor("rooms", { header: "Rooms", cell: ({ getValue }) => num(getValue()) }),
+    columnHelper.accessor("rooms", { header: "Areas", cell: ({ getValue }) => num(getValue()) }),
     columnHelper.accessor("groups", { header: "Groups", cell: ({ getValue }) => num(getValue()) }),
     columnHelper.accessor("elements", { header: "Elements", cell: ({ getValue }) => num(getValue()) }),
     columnHelper.display({
@@ -97,8 +100,8 @@ const Templates: React.FC = () => {
       cell: ({ row }) => (
         <Stack direction="row" spacing={0.5}>
           <Tooltip title="Open"><IconButton color="primary" onClick={() => setOpenId(row.original.id)}><IconEye size={18} /></IconButton></Tooltip>
-          <Tooltip title="Rename"><IconButton color="primary" onClick={() => setNameDlg({ row: row.original })}><IconEdit size={18} /></IconButton></Tooltip>
-          <Tooltip title="Delete"><IconButton color="error" onClick={() => setToDelete(row.original)}><IconTrash size={18} /></IconButton></Tooltip>
+          {canEdit && <Tooltip title="Rename"><IconButton color="primary" onClick={() => setNameDlg({ row: row.original })}><IconEdit size={18} /></IconButton></Tooltip>}
+          {canEdit && <Tooltip title="Delete"><IconButton color="error" onClick={() => setToDelete(row.original)}><IconTrash size={18} /></IconButton></Tooltip>}
         </Stack>
       ),
     }),
@@ -152,23 +155,35 @@ const Templates: React.FC = () => {
     <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
       <Stack mx={2} mb={2} justifyContent="space-between" direction={{ xs: "column", sm: "row" }} spacing={{ xs: 1, sm: 2 }}>
         <Grid display="flex" gap={1} alignItems="center">
-          <TextField
-            size="small"
-            placeholder="Search..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            slotProps={{ input: { endAdornment: <InputAdornment position="end"><IconSearch size={16} /></InputAdornment> } }}
-          />
+          <SearchField placeholder="Search templates..." value={searchTerm} onChange={setSearchTerm} sx={{ minWidth: { sm: 280 } }} />
         </Grid>
         <Stack direction="row" alignItems="center" justifyContent="end" gap={1}>
-          <Button variant="outlined" startIcon={<IconFileImport width={18} />} onClick={() => setImportOpen(true)}>
-            Import from Excel
-          </Button>
-          <Button variant="contained" startIcon={<IconPlus width={18} />} onClick={() => setNameDlg({ row: null })}>
-            Add template
-          </Button>
+          <HowItWorksButton open={help} onClick={() => setHelp((x) => !x)} />
+          {canEdit && (
+            <>
+              <Button variant="outlined" startIcon={<IconFileImport width={18} />} onClick={() => setImportOpen(true)}>
+                Import from Excel
+              </Button>
+              <Button variant="contained" startIcon={<IconPlus width={18} />} onClick={() => setNameDlg({ row: null })}>
+                Add template
+              </Button>
+            </>
+          )}
         </Stack>
       </Stack>
+      <HowItWorksNotes
+        open={help}
+        onClose={() => setHelp(false)}
+        sx={{ mx: 2, mb: 2 }}
+        points={[
+          <>A <b>template</b> is the checklist the surveyor works through: <b>areas</b> (e.g. Kitchen) › <b>groups</b> › <b>elements</b>, each element with its NHF code.</>,
+          <>Every new survey copies the template it is created with. Changing a template later does not change surveys already made.</>,
+          <><b>Import from Excel</b> builds a template from a sheet (area, group, element, code). <b>Add template</b> starts an empty one to fill by hand.</>,
+          <>The template keeps only the <b>code</b>. The description, unit and rate come from <b>NHF rates</b>, so a rate change there shows here at once.</>,
+          <><b>NHF check</b> shows how many elements have a code that is in no NHF sheet (no price yet). Open the template to fix them.</>,
+          <>Deleting a template removes it from new surveys only; surveys already made keep their copy. Only a company admin can add, change or delete templates.</>,
+        ]}
+      />
       <Divider />
       <InventoryTable table={table} loading={loading} rowCount={data.length} />
       <Divider />
@@ -179,7 +194,7 @@ const Templates: React.FC = () => {
         title={nameDlg?.row ? "Rename template" : "Add template"}
         label="Template name"
         placeholder="e.g. Camden Voids SOW"
-        hint={nameDlg?.row ? undefined : "Then add the rooms, groups and elements, or import them from Excel."}
+        hint={nameDlg?.row ? undefined : "Then add the areas, groups and elements, or import them from Excel."}
         initial={nameDlg?.row?.name ?? ""}
         submitLabel={nameDlg?.row ? "Save" : "Add template"}
         onClose={() => setNameDlg(null)}
@@ -202,7 +217,7 @@ const Templates: React.FC = () => {
         busy={deleting}
         onClose={() => setToDelete(null)}
         onConfirm={doDelete}
-        message={toDelete ? <>Delete the template <b>{toDelete.name}</b> with {plural(toDelete.rooms, "room")} and {plural(toDelete.elements, "element")}?</> : ""}
+        message={toDelete ? <>Delete the template <b>{toDelete.name}</b> with {plural(toDelete.rooms, "area")} and {plural(toDelete.elements, "element")}?</> : ""}
       />
     </Box>
   );

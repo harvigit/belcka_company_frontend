@@ -1,6 +1,6 @@
 // Surveys (web): shared types and helpers.
 
-export type SurveyStatus = "draft" | "assigned" | "in_progress" | "submitted" | "qs_review" | "completed" | "frozen";
+export type SurveyStatus = "draft" | "assigned" | "in_progress" | "submitted" | "qs_review" | "completed";
 
 export type SurveyRow = {
   id: number;
@@ -13,6 +13,10 @@ export type SurveyRow = {
   template_name: string | null;
   status: SurveyStatus;
   status_label: string;
+  /** short lines under the status: what needs doing (todo, orange) or done (ok, green) */
+  sub: { kind: "todo" | "ok"; text: string }[];
+  /** the office's next step for this survey (first item of the ⋮ menu) */
+  next_step: { kind: "start_review" | "continue_review" | "price_vo" | "client_approval"; label: string; variation_id?: number } | null;
   editable: boolean;
   has_property_detail: boolean;
   pd_shared: boolean;
@@ -31,6 +35,41 @@ export type PropertyDetail = {
   shared: boolean;
   uploaded_by?: string | null;
   uploaded_at?: string | null;
+};
+
+/** One variation in the Scope of Works (office). */
+export type ScopeVariation = {
+  id: number;
+  number: number;
+  label: string;
+  title: string;
+  description: string;
+  status: "draft" | "surveyor" | "review" | "approved";
+  status_label: string;
+  surveyor: string;
+  items: number;
+  /** priced once the QS reviews it */
+  priced: boolean;
+  total: number;
+  checked: { done: number; total: number };
+  to_price: number;
+  can_recall: boolean;
+  /** approved only: whether the client's approval is recorded */
+  client_approved: boolean | null;
+  at: string;
+  areas: { room: string; summary: string; items: number; value: number }[];
+};
+
+export type ScopeOfWorks = {
+  initial: {
+    total: number;
+    items: number;
+    areas: { room: string; summary: string; items: number; value: number }[];
+    sow: { version: number; issued_at: string } | null;
+    report: { version: number; issued_at: string } | null;
+  };
+  variations: ScopeVariation[];
+  totals: { vos_total: number; vos_approved: number; current: number };
 };
 
 export type SurveyDetail = {
@@ -54,6 +93,26 @@ export type SurveyDetail = {
   status: SurveyStatus;
   status_label: string;
   editable: boolean;
+  /** true for the office (admin or Surveys "Web"); a surveyor on the web only views */
+  access: { manage: boolean };
+  /** only once the survey is completed */
+  client_approval:
+    | { approved: false }
+    | {
+        approved: true;
+        approved_on: string | null;
+        approved_by_name: string | null;
+        note: string | null;
+        file_name: string | null;
+        file_url: string | null;
+        document_version: number | null;
+        recorded_by: string | null;
+        recorded_at: string;
+      }
+    | null;
+  open_variation: { id: number; label: string; status: string } | null;
+  /** office only: Initial Scope and variations with their values */
+  scope: ScopeOfWorks | null;
   rooms: string[];
   counts: { rooms: number; groups: number; elements: number };
   property_detail: PropertyDetail | null;
@@ -88,7 +147,6 @@ export const STATUS_META: Record<SurveyStatus, { label: string; color: ChipColor
   submitted: { label: "Submitted", color: "secondary", hint: "Sent to the QS" },
   qs_review: { label: "QS Review", color: "secondary", hint: "QS is pricing" },
   completed: { label: "Completed", color: "success", hint: "Approved and finished" },
-  frozen: { label: "Frozen", color: "default", hint: "Locked" },
 };
 
 export const fileSize = (b?: number | null) =>
@@ -126,8 +184,6 @@ export type InsItem = {
     name: string | null;
     qty: number | null;
     unit: string | null;
-    qty_status: "est" | "ver" | null;
-    vo: "Main" | "VO" | null;
     note: string | null;
     also_rooms: string[];
   } | null;
@@ -154,8 +210,6 @@ export type InsWork = {
   work_name: string | null;
   qty: number | null;
   unit: string | null;
-  qty_status: "est" | "ver" | null;
-  vo: "Main" | "VO" | null;
   note: string | null;
   also_rooms: string[];
   added_on_site: boolean;
@@ -166,8 +220,6 @@ export type InspectionData = {
   progress: { inspected: number; total: number };
   summary: { work: number; none: number; na: number; pending: number; added_on_site: number; ai_suggested: number };
   photos: number;
-  verified: number;
-  estimated: number;
   rooms: { id: number; name: string; added_on_site: boolean; inspected: number; total: number }[];
   tree: InsNode[];
   works: InsWork[];

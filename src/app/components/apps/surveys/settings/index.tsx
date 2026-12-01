@@ -2,22 +2,28 @@
 
 import React, { useState } from "react";
 import { Box, Drawer, IconButton, Typography } from "@mui/material";
-import { IconCurrencyPound, IconSettings, IconTemplate, IconX } from "@tabler/icons-react";
+import { IconCurrencyPound, IconRuler, IconSettings, IconTemplate, IconX } from "@tabler/icons-react";
 import NhfRates from "./nhf-rates";
 import Templates from "./templates";
+import Units from "./units";
+import { SettingsAccessProvider } from "./access";
+import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
 
 // Survey settings (bottom drawer, like Time Clock settings): section menu on the left, section on the right.
 const SECTIONS = [
   { key: "templates", icon: <IconTemplate size={18} />, label: "Templates" },
   { key: "nhf", icon: <IconCurrencyPound size={18} />, label: "NHF rates" },
+  { key: "units", icon: <IconRuler size={18} />, label: "Units (UOM)" },
 ];
 
 interface Props {
   open: boolean;
   onClose: () => void;
+  /** false = view only (only a company admin can change Survey settings) */
+  canEdit?: boolean;
 }
 
-const SurveySettings: React.FC<Props> = ({ open, onClose }) => {
+const SurveySettings: React.FC<Props> = ({ open, onClose, canEdit = true }) => {
   const [active, setActive] = useState("templates");
 
   return (
@@ -72,8 +78,18 @@ const SurveySettings: React.FC<Props> = ({ open, onClose }) => {
             </Box>
           ))}
         </Box>
-        <Box sx={{ flex: 1, minHeight: 0, overflow: "auto", pt: 2, bgcolor: "#fff", display: "flex", flexDirection: "column" }}>{active === "templates" && <Templates />}
-          {active === "nhf" && <NhfRates />}</Box>
+        <Box sx={{ flex: 1, minHeight: 0, overflow: "auto", pt: 2, bgcolor: "#fff", display: "flex", flexDirection: "column" }}>
+          <SettingsAccessProvider canEdit={canEdit}>
+            {!canEdit && (
+              <Alert severity="info" sx={{ mx: 2, mb: 2 }}>
+                <b>View only.</b> Only a company admin can change Survey settings.
+              </Alert>
+            )}
+            {active === "templates" && <Templates />}
+            {active === "nhf" && <NhfRates />}
+            {active === "units" && <Units />}
+          </SettingsAccessProvider>
+        </Box>
       </Box>
     </Drawer>
   );

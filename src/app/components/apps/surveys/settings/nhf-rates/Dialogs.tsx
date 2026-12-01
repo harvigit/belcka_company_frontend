@@ -10,7 +10,6 @@ import {
   DialogContent,
   DialogTitle,
   Grid,
-  MenuItem,
   Table,
   TableBody,
   TableCell,
@@ -22,11 +21,15 @@ import {
 import { IconRestore } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
+import { uomOptions } from "@/app/components/apps/surveys/shared/units";
+import { SearchSelect } from "@/app/components/apps/surveys/shared/SearchSelect";
 import CustomTextField from "@/app/components/forms/theme-elements/CustomTextField";
 import FormDrawer from "@/app/components/apps/inventory-new/shared/FormDrawer";
 import FormField from "@/app/components/apps/inventory-new/shared/FormField";
-import { NhfCode, NhfSheet, NhfVersion, UOM_OPTIONS, apiMessage, shortDate, uomLabel } from "./types";
+import { NhfCode, NhfSheet, NhfVersion, apiMessage, shortDate } from "./types";
+import { defaultUnit, useUnits } from "@/app/components/apps/surveys/shared/units";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
+import { useSettingsAccess } from "../access";
 
 // ---------- Add / edit an element (code) of the selected sheet: right-hand drawer like the other forms ----------
 export const CodeDrawer: React.FC<{
@@ -36,9 +39,10 @@ export const CodeDrawer: React.FC<{
   onClose: () => void;
   onSaved: () => void;
 }> = ({ open, sheet, code, onClose, onSaved }) => {
-  const empty = { code: "", short_name: "", long_description: "", element_1: "", element_2: "", element_3: "", uom: "it", rate: "" };
+  const empty = { code: "", short_name: "", long_description: "", element_1: "", element_2: "", element_3: "", uom: defaultUnit(), rate: "" };
   const [f, setF] = useState<Record<string, string>>(empty);
   const [err, setErr] = useState<Record<string, string>>({});
+  const { codes } = useUnits();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -53,7 +57,7 @@ export const CodeDrawer: React.FC<{
             element_1: code.element_1 ?? "",
             element_2: code.element_2 ?? "",
             element_3: code.element_3 ?? "",
-            uom: code.uom ?? "it",
+            uom: code.uom ?? defaultUnit(),
             rate: code.rate === null ? "" : String(code.rate),
           }
         : empty,
@@ -120,11 +124,7 @@ export const CodeDrawer: React.FC<{
       <Grid container spacing={2}>
         <Grid size={{ xs: 6 }}>
           <FormField label="UOM">
-            <CustomTextField select fullWidth size="small" value={f.uom} onChange={(e: any) => set("uom", e.target.value)}>
-              {UOM_OPTIONS.map((u) => (
-                <MenuItem key={u} value={u}>{uomLabel(u)}</MenuItem>
-              ))}
-            </CustomTextField>
+            <SearchSelect clearable={false} options={uomOptions(codes, f.uom)} value={f.uom} onChange={(v) => v && set("uom", v)} />
           </FormField>
         </Grid>
         <Grid size={{ xs: 6 }}>{input("rate", "Base rate (£)", { required: true, ph: "0.00", hint: "No uplift: it is added per project" })}</Grid>
@@ -204,6 +204,7 @@ export const VersionsDialog: React.FC<{ open: boolean; sheet: NhfSheet | null; o
   onClose,
   onRestored,
 }) => {
+  const { canEdit } = useSettingsAccess();
   const [rows, setRows] = useState<NhfVersion[] | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const load = async () => {
@@ -275,11 +276,11 @@ export const VersionsDialog: React.FC<{ open: boolean; sheet: NhfSheet | null; o
                     <TableCell align="right">
                       {v.current ? (
                         <Typography variant="body2" color="text.secondary">In use</Typography>
-                      ) : (
+                      ) : canEdit ? (
                         <Button size="small" variant="outlined" startIcon={busy === v.id ? <CircularProgress size={14} /> : <IconRestore size={14} />} disabled={busy !== null} onClick={() => restore(v)}>
                           Restore
                         </Button>
-                      )}
+                      ) : null}
                     </TableCell>
                   </TableRow>
                 ))}
