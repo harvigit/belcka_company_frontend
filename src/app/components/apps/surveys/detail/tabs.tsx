@@ -5,6 +5,7 @@ import {
   Box,
   Button,
   CircularProgress,
+  Collapse,
   Grid,
   LinearProgress,
   Paper,
@@ -15,10 +16,12 @@ import {
   TableCell,
   TableHead,
   TableRow,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from "@mui/material";
 import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
-import { IconCheck, IconDoor, IconEye, IconFolder, IconListDetails, IconRefresh, IconTrash, IconUpload } from "@tabler/icons-react";
+import { IconCheck, IconChevronDown, IconChevronRight, IconChevronUp, IconDoor, IconEye, IconFolder, IconListDetails, IconRefresh, IconTrash, IconUpload } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import api from "@/utils/axios";
 import { PhotoThumbs, DriverName } from "@/app/components/apps/vehicles/shared";
@@ -39,6 +42,8 @@ import {
   longDate,
 } from "../list/types";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
+import SearchField from "@/app/components/apps/surveys/shared/SearchField";
+import FilterPill from "@/app/components/apps/surveys/shared/FilterPill";
 import { ScopeOfWorksCard } from "./scope";
 import { ClientApprovalLine } from "./client-approval";
 import { VoAction } from "./variations/types";
@@ -234,16 +239,16 @@ export const OverviewTab: React.FC<{
                     const pct = r.total ? Math.round((r.inspected / r.total) * 100) : 0;
                     return (
                       <Stack key={r.id} direction="row" spacing={1.5} alignItems="center">
-                        <Typography className="f-14" sx={{ width: 140, flexShrink: 0 }} noWrap title={r.name}>
+                        <Typography className="f-14" sx={{ width: { xs: 110, sm: 140 }, flexShrink: 0 }} noWrap title={r.name}>
                           {r.name}
                         </Typography>
                         <LinearProgress
                           variant="determinate"
                           value={pct}
                           color={pct === 100 && r.total ? "success" : "primary"}
-                          sx={{ flex: 1, height: 8, borderRadius: 4 }}
+                          sx={{ flex: 1, minWidth: 40, height: 8, borderRadius: 4 }}
                         />
-                        <Typography className="f-14" fontWeight={600} sx={{ width: 60, textAlign: "right" }}>
+                        <Typography className="f-14" fontWeight={600} noWrap sx={{ minWidth: 80, flexShrink: 0, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                           {r.inspected} / {r.total}
                         </Typography>
                       </Stack>
@@ -533,13 +538,50 @@ const InsRow: React.FC<{ e: InsItem }> = ({ e }) => {
   );
 };
 
-const GroupHead: React.FC<{ icon: React.ReactNode; label: React.ReactNode; count?: string }> = ({ icon, label, count }) => (
-  <TableRow>
+// Results under a node (its elements and all sub-groups)
+type Tally = { work: number; na: number; pending: number; none: number };
+const tally = (n: InsNode): Tally => {
+  const t: Tally = { work: 0, na: 0, pending: 0, none: 0 };
+  n.elements.forEach((e) => (t[e.result as InsKey] += 1));
+  n.groups.forEach((g) => {
+    const c = tally(g);
+    t.work += c.work;
+    t.na += c.na;
+    t.pending += c.pending;
+    t.none += c.none;
+  });
+  return t;
+};
+// small "4 work needed · 1 not accessible" chips for an area or group header
+const TallyChips: React.FC<{ t: Tally }> = ({ t }) => (
+  <Stack direction="row" gap={0.75} flexWrap="wrap" alignItems="center">
+    {(["work", "na", "pending"] as const)
+      .filter((k) => t[k])
+      .map((k) => (
+        <Stack key={k} direction="row" alignItems="center" gap={0.5} sx={{ px: 0.9, py: 0.15, borderRadius: 99, border: "1px solid", borderColor: "divider", bgcolor: "#fff" }}>
+          <Dot k={k} />
+          <Typography variant="caption" fontWeight={600} noWrap sx={{ color: INS_RESULT[k].color }}>
+            {t[k]} {INS_RESULT[k].label.toLowerCase()}
+          </Typography>
+        </Stack>
+      ))}
+    {!t.work && !t.na && !t.pending && t.none > 0 && (
+      <Typography variant="caption" color="success.main" fontWeight={600} noWrap>
+        All no works
+      </Typography>
+    )}
+  </Stack>
+);
+
+const GroupHead: React.FC<{ icon: React.ReactNode; label: React.ReactNode; count?: string; open?: boolean; onToggle?: () => void; t?: Tally }> = ({ icon, label, count, open, onToggle, t }) => (
+  <TableRow onClick={onToggle} sx={{ cursor: onToggle ? "pointer" : undefined, "&:hover td": onToggle ? { bgcolor: "#f1f5f9" } : undefined }}>
     <TableCell colSpan={4} sx={{ bgcolor: "#f8fafc", py: 0.75 }}>
       <Stack direction="row" alignItems="center" gap={1} sx={{ color: "text.secondary" }}>
+        {onToggle && (open ? <IconChevronDown size={15} /> : <IconChevronRight size={15} />)}
         {icon}
-        <Typography variant="caption" fontWeight={600} sx={{ flex: 1 }}>{label}</Typography>
-        {count && <Typography variant="caption" color="textSecondary">{count}</Typography>}
+        <Typography variant="caption" fontWeight={600} sx={{ flex: 1, minWidth: 0 }} noWrap>{label}</Typography>
+        {t && !open && <TallyChips t={t} />}
+        {count && <Typography variant="caption" color="textSecondary" noWrap>{count}</Typography>}
       </Stack>
     </TableCell>
   </TableRow>
@@ -547,6 +589,9 @@ const GroupHead: React.FC<{ icon: React.ReactNode; label: React.ReactNode; count
 
 export const InspectionTab: React.FC<{ s: SurveyDetail; ins: InspectionData | null }> = ({ s, ins }) => {
   const [filter, setFilter] = useState<"all" | InsKey>("all");
+  // areas and groups the user opened or closed; the rest follow the default (see isOpen)
+  const [areaOpen, setAreaOpen] = useState<Record<number, boolean>>({});
+  const [groupOpen, setGroupOpen] = useState<Record<number, boolean>>({});
   if (!ins) return <LinearProgress />;
   if (!ins.tree.length)
     return (
@@ -556,62 +601,102 @@ export const InspectionTab: React.FC<{ s: SurveyDetail; ins: InspectionData | nu
     );
   const count = (k: "all" | InsKey) => (k === "all" ? ins.progress.total : ins.summary[k]);
   const vis = (e: InsItem) => filter === "all" || e.result === filter;
+  const pickFilter = (k: "all" | InsKey) => {
+    setFilter(k);
+    setAreaOpen({});
+    setGroupOpen({});
+  };
+  // Areas start closed (open when a result filter is on); inside an area, groups with something to look at start open.
+  const isAreaOpen = (id: number) => areaOpen[id] ?? filter !== "all";
+  const isGroupOpen = (g: InsNode) => {
+    if (groupOpen[g.id] !== undefined) return groupOpen[g.id];
+    if (filter !== "all") return true;
+    const t = tally(g);
+    return t.work + t.na + t.pending > 0;
+  };
+  const setAll = (open: boolean) => {
+    const a: Record<number, boolean> = {};
+    const g: Record<number, boolean> = {};
+    const walk = (n: InsNode) => n.groups.forEach((c) => ((g[c.id] = open), walk(c)));
+    ins.tree.forEach((r) => ((a[r.id] = open), walk(r)));
+    setAreaOpen(a);
+    setGroupOpen(open ? g : {});
+  };
+  const hasVisible = (n: InsNode): boolean => n.elements.some(vis) || n.groups.some(hasVisible);
   // group rows: each group with its full path, only when it has elements that pass the filter
   const groupRows = (g: InsNode, path: string[]): React.ReactNode[] => {
+    if (!hasVisible(g)) return [];
     const p = [...path, g.name];
     const own = g.elements.filter(vis);
-    const rows: React.ReactNode[] = [];
-    if (own.length) {
-      rows.push(<GroupHead key={`g${g.id}`} icon={<IconFolder size={14} />} label={p.join(" › ")} count={`${g.inspected} / ${g.total}`} />);
-      own.forEach((e) => rows.push(<InsRow key={e.id} e={e} />));
-    }
+    const open = isGroupOpen(g);
+    const toggle = () => setGroupOpen((x) => ({ ...x, [g.id]: !open }));
+    const rows: React.ReactNode[] = [
+      <GroupHead key={`g${g.id}`} icon={<IconFolder size={14} />} label={p.join(" › ")} count={`${g.inspected} / ${g.total}`} open={open} onToggle={toggle} t={tally(g)} />,
+    ];
+    if (!open) return rows;
+    own.forEach((e) => rows.push(<InsRow key={e.id} e={e} />));
     g.groups.forEach((c) => rows.push(...groupRows(c, p)));
     return rows;
   };
-  const cards = ins.tree
-    .map((r) => {
-      const top = r.elements.filter(vis);
-      const groups = r.groups.flatMap((g) => groupRows(g, []));
-      if (!top.length && !groups.length) return null;
-      const full = r.total > 0 && r.inspected >= r.total;
-      const pct = r.total ? Math.round((r.inspected / r.total) * 100) : 0;
-      return (
-        <Paper key={r.id} variant="outlined" sx={{ borderRadius: 2, overflow: "hidden" }}>
-          <Stack direction="row" spacing={1.5} alignItems="center" sx={{ px: 2, py: 1.5 }}>
-            <Box sx={{ width: 28, height: 28, borderRadius: "50%", display: "grid", placeItems: "center", color: full ? "success.main" : "primary.main", bgcolor: full ? "#E6FFFA" : "primary.light" }}>
-              {full ? <IconCheck size={15} /> : <IconDoor size={15} />}
-            </Box>
-            <Typography variant="h6" fontWeight={700} fontSize={16}>{r.name}</Typography>
-            {r.added_on_site && <Chip size="small" variant="outlined" color="warning" label="Added on site" sx={{ height: 20 }} />}
-            <Stack direction="row" alignItems="center" gap={1.25} sx={{ ml: "auto !important" }}>
-              <LinearProgress variant="determinate" value={pct} color="success" sx={{ width: 80, height: 6, borderRadius: 3, bgcolor: "grey.200" }} />
-              <Typography variant="caption" color="textSecondary" noWrap>{r.inspected} of {r.total} inspected</Typography>
-            </Stack>
+  const shown = ins.tree.filter(hasVisible);
+  const anyOpen = shown.some((r) => isAreaOpen(r.id));
+  const cards = shown.map((r) => {
+    const top = r.elements.filter(vis);
+    const open = isAreaOpen(r.id);
+    const full = r.total > 0 && r.inspected >= r.total;
+    const pct = r.total ? Math.round((r.inspected / r.total) * 100) : 0;
+    return (
+      <Paper key={r.id} variant="outlined" sx={{ borderRadius: 2, overflow: "hidden" }}>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          alignItems="center"
+          role="button"
+          aria-expanded={open}
+          tabIndex={0}
+          onClick={() => setAreaOpen((x) => ({ ...x, [r.id]: !open }))}
+          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setAreaOpen((x) => ({ ...x, [r.id]: !open })))}
+          sx={{ px: 2, py: 1.25, cursor: "pointer", flexWrap: "wrap", rowGap: 1, "&:hover": { bgcolor: "#f8fafc" } }}
+        >
+          <Box sx={{ color: "text.secondary", display: "flex" }}>{open ? <IconChevronDown size={18} /> : <IconChevronRight size={18} />}</Box>
+          <Box sx={{ width: 28, height: 28, borderRadius: "50%", display: "grid", placeItems: "center", flexShrink: 0, color: full ? "success.main" : "primary.main", bgcolor: full ? "#E6FFFA" : "primary.light" }}>
+            {full ? <IconCheck size={15} /> : <IconDoor size={15} />}
+          </Box>
+          <Typography variant="h6" fontWeight={700} fontSize={16} noWrap>{r.name}</Typography>
+          {r.added_on_site && <Chip size="small" variant="outlined" color="warning" label="Added on site" sx={{ height: 20 }} />}
+          <TallyChips t={tally(r)} />
+          <Stack direction="row" alignItems="center" gap={1.25} sx={{ ml: "auto !important" }}>
+            <LinearProgress variant="determinate" value={pct} color="success" sx={{ width: 80, height: 6, borderRadius: 3, bgcolor: "grey.200" }} />
+            <Typography variant="caption" color="textSecondary" noWrap sx={{ minWidth: 110, textAlign: "right" }}>{r.inspected} of {r.total} inspected</Typography>
           </Stack>
-          <Table size="small" sx={{ tableLayout: "fixed", "& td": { fontSize: 14 } }}>
-            <colgroup>
-              <col style={{ width: "30%" }} />
-              <col style={{ width: 150 }} />
-              <col />
-              <col style={{ width: 140 }} />
-            </colgroup>
-            <TableHead>
-              <TableRow>
-                {["Element", "Result", "What was recorded", "Photos"].map((h) => (
-                  <TableCell key={h} sx={{ fontWeight: 600, color: "text.secondary", fontSize: 12, textTransform: "uppercase", letterSpacing: ".04em" }}>{h}</TableCell>
-                ))}
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {!!top.length && !!r.groups.length && <GroupHead icon={<IconListDetails size={14} />} label="In the area" />}
-              {top.map((e) => <InsRow key={e.id} e={e} />)}
-              {groups}
-            </TableBody>
-          </Table>
-        </Paper>
-      );
-    })
-    .filter(Boolean);
+        </Stack>
+        <Collapse in={open} unmountOnExit>
+          <Box sx={{ overflowX: "auto", borderTop: 1, borderColor: "divider" }}>
+            <Table size="small" sx={{ tableLayout: "fixed", minWidth: 720, "& td": { fontSize: 14 } }}>
+              <colgroup>
+                <col style={{ width: "30%" }} />
+                <col style={{ width: 150 }} />
+                <col />
+                <col style={{ width: 140 }} />
+              </colgroup>
+              <TableHead>
+                <TableRow>
+                  {["Element", "Result", "What was recorded", "Photos"].map((h) => (
+                    <TableCell key={h} sx={{ fontWeight: 600, color: "text.secondary", fontSize: 12, textTransform: "uppercase", letterSpacing: ".04em" }}>{h}</TableCell>
+                  ))}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {!!top.length && !!r.groups.length && <GroupHead icon={<IconListDetails size={14} />} label="In the area" />}
+                {top.map((e) => <InsRow key={e.id} e={e} />)}
+                {r.groups.flatMap((g) => groupRows(g, []))}
+              </TableBody>
+            </Table>
+          </Box>
+        </Collapse>
+      </Paper>
+    );
+  });
   const who = s.surveyor?.name ?? "the surveyor";
   return (
     <Stack spacing={2}>
@@ -630,20 +715,14 @@ export const InspectionTab: React.FC<{ s: SurveyDetail; ins: InspectionData | nu
             const n = count(k);
             const on = filter === k;
             return (
-              <Button
-                key={k}
-                size="small"
-                variant="outlined"
-                disabled={k !== "all" && !n}
-                onClick={() => setFilter(k)}
-                sx={{ borderRadius: 99, textTransform: "none", fontWeight: 600, gap: 0.75, color: on ? "primary.main" : "text.primary", borderColor: on ? "primary.main" : "divider", bgcolor: on ? "primary.light" : "#fff" }}
-              >
-                {k !== "all" && <Dot k={k} />}
-                {k === "all" ? "All" : INS_RESULT[k].label}
-                <Box component="span" sx={{ px: 0.9, borderRadius: 99, bgcolor: on ? "#fff" : "grey.100", fontSize: 12 }}>{n}</Box>
-              </Button>
+              <FilterPill key={k} on={on} count={n} disabled={k !== "all" && !n} icon={k !== "all" ? <Dot k={k} /> : undefined} label={k === "all" ? "All" : INS_RESULT[k].label} onClick={() => pickFilter(k)} />
             );
           })}
+          {!!shown.length && (
+            <Button size="small" color="inherit" sx={{ ml: { sm: "auto" }, color: "text.secondary" }} startIcon={anyOpen ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />} onClick={() => setAll(!anyOpen)}>
+              {anyOpen ? "Collapse all" : "Expand all"}
+            </Button>
+          )}
         </Stack>
       </Paper>
       {cards.length ? cards : (
@@ -656,26 +735,118 @@ export const InspectionTab: React.FC<{ s: SurveyDetail; ins: InspectionData | nu
 };
 
 // ---------- History ----------
-export const HistoryTab: React.FC<{ s: SurveyDetail }> = ({ s }) => (
-  <Card>
+// Filter by Survey or one variation (and Web / App), grouped by day, 20 at a time.
+const HISTORY_PAGE = 20;
+const dayKey = (iso: string) => new Date(iso).toDateString();
+const dayLabel = (iso: string) => {
+  const d = new Date(iso);
+  const today = new Date();
+  const y = new Date(today);
+  y.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return "Today";
+  if (d.toDateString() === y.toDateString()) return "Yesterday";
+  return longDate(iso);
+};
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+export const HistoryTab: React.FC<{ s: SurveyDetail }> = ({ s }) => {
+  const [scope, setScope] = useState<string>("all"); // all | survey | VO-001 …
+  const [source, setSource] = useState<"all" | "web" | "app">("all");
+  const [q, setQ] = useState("");
+  const [limit, setLimit] = useState(HISTORY_PAGE);
+  const voOf = (h: SurveyDetail["history"][number]) => (h.variation_id ? h.message.match(/VO-\d+/)?.[0] ?? "Variation" : null);
+  const vos = [...new Set(s.history.map(voOf).filter((x): x is string => !!x))].sort();
+  const query = q.trim().toLowerCase();
+  const list = s.history.filter((h) => {
+    const vo = voOf(h);
+    if (scope === "survey" && vo) return false;
+    if (scope !== "all" && scope !== "survey" && vo !== scope) return false;
+    if (source !== "all" && (h.source === "app" ? "app" : "web") !== source) return false;
+    return !query || h.message.toLowerCase().includes(query) || (h.user ?? "").toLowerCase().includes(query);
+  });
+  const page = list.slice(0, limit);
+  const days: { key: string; label: string; rows: typeof page }[] = [];
+  page.forEach((h) => {
+    const k = dayKey(h.created_at);
+    if (days[days.length - 1]?.key !== k) days.push({ key: k, label: dayLabel(h.created_at), rows: [] });
+    days[days.length - 1].rows.push(h);
+  });
+  const chip = (key: string, label: string, n: number, on: boolean, onClick: () => void) => <FilterPill key={key} label={label} count={n} on={on} onClick={onClick} />;
+  const reset = (fn: () => void) => {
+    fn();
+    setLimit(HISTORY_PAGE);
+  };
+  const surveyCount = s.history.filter((h) => !voOf(h)).length;
+  return (
     <Stack spacing={2}>
-      {s.history.map((h) => (
-        <Stack key={h.id} direction="row" spacing={1.5}>
-          <Box sx={{ width: 10, height: 10, mt: 0.75, borderRadius: "50%", backgroundColor: h.source === "app" ? "secondary.main" : "primary.main", flexShrink: 0 }} />
-          <Box>
-            <Typography className="f-14" fontWeight={600}>
-              {h.message}
-            </Typography>
-            <Stack direction="row" spacing={1} alignItems="center">
-              <Typography variant="caption" color="textSecondary">
-                {h.user ?? "System"} · {dateTime(h.created_at)}
-              </Typography>
-              <Chip size="small" variant="outlined" label={h.source === "app" ? "App" : "Web"} sx={{ height: 18, fontSize: 10 }} />
-            </Stack>
-          </Box>
+      <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+        <Stack direction={{ xs: "column", md: "row" }} gap={1.5} alignItems={{ md: "center" }}>
+          <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{ flex: 1 }}>
+            <Typography variant="caption" fontWeight={700} color="textSecondary" sx={{ textTransform: "uppercase", letterSpacing: ".04em", mr: 0.5 }}>Show</Typography>
+            {chip("all", "All", s.history.length, scope === "all", () => reset(() => setScope("all")))}
+            {!!vos.length && chip("survey", "Survey", surveyCount, scope === "survey", () => reset(() => setScope("survey")))}
+            {vos.map((v) => chip(v, v, s.history.filter((h) => voOf(h) === v).length, scope === v, () => reset(() => setScope(v))))}
+          </Stack>
+          <Stack direction="row" gap={1} alignItems="center">
+            <ToggleButtonGroup size="small" exclusive value={source} onChange={(_, v) => v && reset(() => setSource(v))}>
+              <ToggleButton value="all" sx={{ px: 1.5, textTransform: "none" }}>All</ToggleButton>
+              <ToggleButton value="web" sx={{ px: 1.5, textTransform: "none" }}>Web</ToggleButton>
+              <ToggleButton value="app" sx={{ px: 1.5, textTransform: "none" }}>App</ToggleButton>
+            </ToggleButtonGroup>
+            <SearchField placeholder="Search history" value={q} onChange={(v: string) => reset(() => setQ(v))} sx={{ width: { xs: "100%", sm: 240 } }} />
+          </Stack>
         </Stack>
-      ))}
-      {!s.history.length && <Muted>No history yet.</Muted>}
+      </Paper>
+
+      <Paper variant="outlined" sx={{ borderRadius: 2, overflow: "hidden" }}>
+        {!list.length && (
+          <Typography className="f-14" color="textSecondary" textAlign="center" py={4}>
+            {s.history.length ? "Nothing matches these filters." : "No history yet."}
+          </Typography>
+        )}
+        {days.map((d, di) => (
+          <Box key={d.key}>
+            <Box sx={{ px: 2, py: 0.75, bgcolor: "#f8fafc", borderTop: di ? 1 : 0, borderBottom: 1, borderColor: "divider" }}>
+              <Typography variant="caption" fontWeight={700} color="textSecondary" sx={{ textTransform: "uppercase", letterSpacing: ".04em" }}>
+                {d.label}
+              </Typography>
+            </Box>
+            {d.rows.map((h, i) => {
+              const vo = voOf(h);
+              return (
+                <Stack key={h.id} direction="row" gap={2} alignItems="flex-start" sx={{ px: 2, py: 1.1, borderTop: i ? "1px solid" : 0, borderColor: "divider", "&:hover": { bgcolor: "#fafbfc" } }}>
+                  <Typography variant="caption" color="textSecondary" sx={{ width: 40, flexShrink: 0, pt: 0.25, fontVariantNumeric: "tabular-nums" }}>
+                    {timeOf(h.created_at)}
+                  </Typography>
+                  <Box sx={{ width: 8, height: 8, mt: 0.9, borderRadius: "50%", flexShrink: 0, bgcolor: h.source === "app" ? "secondary.main" : "primary.main" }} />
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Typography className="f-14" fontWeight={500} sx={{ wordBreak: "break-word" }}>
+                      {vo && h.message.startsWith(`${vo}: `) ? h.message.slice(vo.length + 2) : h.message}
+                    </Typography>
+                    <Typography variant="caption" color="textSecondary">
+                      {h.user ?? "System"}
+                    </Typography>
+                  </Box>
+                  <Stack direction="row" gap={0.75} flexShrink={0} alignItems="center">
+                    {vo && <Chip size="small" variant="outlined" color="secondary" label={vo} sx={{ height: 20, fontSize: 11 }} />}
+                    <Chip size="small" variant="outlined" label={h.source === "app" ? "App" : "Web"} sx={{ height: 20, fontSize: 11 }} />
+                  </Stack>
+                </Stack>
+              );
+            })}
+          </Box>
+        ))}
+        {list.length > page.length && (
+          <Stack direction="row" justifyContent="center" gap={1} sx={{ py: 1.5, borderTop: 1, borderColor: "divider" }}>
+            <Button size="small" variant="outlined" onClick={() => setLimit((n) => n + HISTORY_PAGE)}>
+              Show {Math.min(HISTORY_PAGE, list.length - page.length)} more
+            </Button>
+            <Button size="small" color="inherit" sx={{ color: "text.secondary" }} onClick={() => setLimit(list.length)}>
+              Show all ({list.length})
+            </Button>
+          </Stack>
+        )}
+      </Paper>
     </Stack>
-  </Card>
-);
+  );
+};

@@ -118,7 +118,7 @@ export type SurveyDetail = {
   property_detail: PropertyDetail | null;
   created_by: string | null;
   created_at: string;
-  history: { id: number; action: string; message: string; user: string | null; source: string; created_at: string }[];
+  history: { id: number; category: string; variation_id: number | null; action: string; message: string; user: string | null; source: string; created_at: string }[];
 };
 
 export type SurveyOptions = {
