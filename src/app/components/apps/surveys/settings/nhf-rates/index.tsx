@@ -49,6 +49,8 @@ import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import { useSettingsAccess } from "../access";
 
 const columnHelper = createColumnHelper<NhfCode>();
+
+
 const SHEET_KEY = "belcka.nhfRates.sheet";
 const readSheet = () => {
   try {
@@ -264,61 +266,65 @@ const NhfRates: React.FC = () => {
 
   return (
     <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
-      {/* Sheet bar */}
-      <Stack mx={2} mb={1.5} direction={{ xs: "column", md: "row" }} alignItems={{ md: "center" }} gap={1.5}>
-        {sheets.length > 0 && sheet && (
-          <>
-            <SearchSelect
-              clearable={false}
-              fullWidth={false}
-              sx={{ minWidth: 300 }}
-              options={sheets.map((s) => ({
-                value: s.id,
-                label: `${s.name} · v${s.current_version?.version ?? 0} · ${s.codes_count ? `${s.codes_count.toLocaleString("en-GB")} codes` : "no codes yet"}`,
-              }))}
-              value={sheet.id}
-              onChange={(v) => {
-                if (!v) return;
-                setSheetId(Number(v));
-                setSearchTerm("");
-                setFilters({ element_1: "" });
-              }}
-            />
-            <Stack direction="row" flexWrap="wrap" columnGap={2} rowGap={0.5} alignItems="center">
-              <Typography className="f-14" color="textSecondary">
-                <b>{sheet.codes_count.toLocaleString("en-GB")}</b> codes
-              </Typography>
-              <Typography className="f-14" color="textSecondary">
-                Effective <b>{shortDate(sheet.effective_date)}</b>
-              </Typography>
-              <Typography className="f-14" color="textSecondary">
-                Version <b>v{sheet.current_version?.version ?? 0}</b>
-                {sheet.current_version?.note ? ` · ${sheet.current_version.note}` : ""}
-              </Typography>
-              <Typography className="f-14" color="textSecondary">
-                Used by <b>{sheet.used_by_template_lines}</b> template {sheet.used_by_template_lines === 1 ? "line" : "lines"}
-              </Typography>
-              <Typography className="f-14" color="textSecondary">
-                {sheet.current_version?.file_name ? (
-                  <>
-                    File <b>{sheet.current_version.file_name}</b> · imported {shortDate(sheet.current_version.created_at)}
-                  </>
-                ) : (
-                  "No file imported"
-                )}
-              </Typography>
+      {/* Sheet bar: which sheet and its actions on one line, its facts in one grey line below */}
+      <Box mx={2} mb={1.5}>
+        <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ sm: "center" }} gap={1.5}>
+          {sheets.length > 0 && sheet && (
+            <Stack direction="row" alignItems="center" gap={1} sx={{ minWidth: 0 }}>
+              <SearchSelect
+                clearable={false}
+                fullWidth={false}
+                sx={{ width: 260 }}
+                options={sheets.map((s) => ({ value: s.id, label: s.name }))}
+                value={sheet.id}
+                onChange={(v) => {
+                  if (!v) return;
+                  setSheetId(Number(v));
+                  setSearchTerm("");
+                  setFilters({ element_1: "" });
+                }}
+              />
+              <Tooltip title={sheet.current_version?.note || `Version ${sheet.current_version?.version ?? 0} of this sheet`}>
+                <Chip size="small" variant="outlined" color="primary" label={`v${sheet.current_version?.version ?? 0}`} />
+              </Tooltip>
             </Stack>
-          </>
-        )}
-        <Stack direction="row" gap={1} ml={{ md: "auto" }} alignItems="center">
-          <HowItWorksButton open={showNotes} onClick={() => setShowNotes((x) => !x)} />
-          {canEdit && (
-            <Button variant="contained" startIcon={<IconUpload width={18} />} onClick={() => setImportFor(null)} sx={{ whiteSpace: "nowrap", flexShrink: 0 }}>
-              Upload NHF sheet
-            </Button>
           )}
+          <Stack direction="row" gap={1} ml={{ sm: "auto" }} alignItems="center" flexShrink={0}>
+            <HowItWorksButton open={showNotes} onClick={() => setShowNotes((x) => !x)} />
+            {sheets.length > 0 && sheet && (
+              <>
+                <Tooltip title="Sheet options: versions, rename, delete">
+                  <IconButton aria-label="Sheet options" onClick={(e) => setMenuAnchor(e.currentTarget)}>
+                    <IconDotsVertical width={18} />
+                  </IconButton>
+                </Tooltip>
+                <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)} anchorOrigin={{ vertical: "bottom", horizontal: "right" }} transformOrigin={{ vertical: "top", horizontal: "right" }}>
+                  {canEdit && menuItem(<IconFileImport width={18} />, "Import again (new version)", () => setImportFor(sheet))}
+                  {menuItem(<IconClock width={18} />, `Versions${sheet.versions_count > 1 ? ` (${sheet.versions_count})` : ""}`, () => setVersionsOpen(true))}
+                  {canEdit && menuItem(<IconEdit width={18} />, "Edit name and date", () => setSheetDrawer(true))}
+                  {canEdit && <Divider />}
+                  {canEdit && menuItem(<IconTrash width={18} />, "Delete this sheet", () => setToDelete({ kind: "sheet" }), "#e53935")}
+                </Menu>
+              </>
+            )}
+            {canEdit && (
+              <Button variant="contained" startIcon={<IconUpload width={18} />} onClick={() => setImportFor(null)} sx={{ whiteSpace: "nowrap", flexShrink: 0 }}>
+                Upload NHF sheet
+              </Button>
+            )}
+          </Stack>
         </Stack>
-      </Stack>
+        {sheets.length > 0 && sheet && (
+          <Typography className="f-14" color="textSecondary" mt={1}>
+            {[
+              `${sheet.codes_count.toLocaleString("en-GB")} codes`,
+              `Effective ${shortDate(sheet.effective_date)}`,
+              `Used by ${sheet.used_by_template_lines.toLocaleString("en-GB")} template ${sheet.used_by_template_lines === 1 ? "line" : "lines"}`,
+              sheet.current_version?.file_name ? `${sheet.current_version.file_name} (imported ${shortDate(sheet.current_version.created_at)})` : "No file imported",
+            ].join("  ·  ")}
+          </Typography>
+        )}
+      </Box>
 
       <HowItWorksNotes
         open={showNotes}
@@ -367,16 +373,6 @@ const NhfRates: React.FC = () => {
                 </Button>
               )}
               <ColumnVisibilityButton table={table} />
-              <IconButton onClick={(e) => setMenuAnchor(e.currentTarget)}>
-                <IconDotsVertical width={18} />
-              </IconButton>
-              <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
-                {canEdit && menuItem(<IconFileImport width={18} />, "Import again", () => setImportFor(sheet))}
-                {menuItem(<IconClock width={18} />, `Versions${sheet && sheet.versions_count > 1 ? ` (${sheet.versions_count})` : ""}`, () => setVersionsOpen(true))}
-                {canEdit && menuItem(<IconEdit width={18} />, "Edit name and date", () => setSheetDrawer(true))}
-                {canEdit && <Divider />}
-                {canEdit && menuItem(<IconTrash width={18} />, "Delete this sheet", () => setToDelete({ kind: "sheet" }), "#e53935")}
-              </Menu>
             </Stack>
           </Stack>
           <Divider />
