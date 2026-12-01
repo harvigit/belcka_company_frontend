@@ -53,12 +53,12 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
     const statusHint = VEHICLE_STATUSES.find((s) => s.value === formData.status)?.hint;
     const inService = formData.status === 'in_service' && !isPrivate;
 
-    // Past dates are allowed (shown overdue) but flagged in case of a typo.
+    // Optional dates. Past dates are allowed (shown overdue) but flagged in case of a typo.
     const dateField = (name: 'mot_due' | 'insurance_due' | 'tax_due', label: string, hint: string) => {
         const expired = !!formData[name] && formData[name] < dayjs().format('YYYY-MM-DD');
         return (
             <Box flex={1}>
-                <FormField label={`${label} *`}>
+                <FormField label={label}>
                     <CustomTextField
                         type="date"
                         value={formData[name]}

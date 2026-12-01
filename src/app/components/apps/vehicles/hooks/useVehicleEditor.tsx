@@ -77,9 +77,9 @@ export function useVehicleEditor({vehicles, drivers, save, findByRegistration}: 
 
         if (showMissing && isPrivate && !f.driver_id) e.driver_id = 'Choose the employee who owns this car.';
 
-        if (showMissing && !f.mot_due) e.mot_due = 'Enter the MOT date.';
-        if (showMissing && !f.insurance_due) e.insurance_due = 'Enter the insurance date.';
-        if (showMissing && !isPrivate && !f.tax_due) e.tax_due = 'Enter the road tax date.';
+        // if (showMissing && !f.mot_due) e.mot_due = 'Enter the MOT date.';
+        // if (showMissing && !f.insurance_due) e.insurance_due = 'Enter the insurance date.';
+        // if (showMissing && !isPrivate && !f.tax_due) e.tax_due = 'Enter the road tax date.';
         return e;
     };
 
