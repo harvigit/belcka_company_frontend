@@ -49,7 +49,7 @@ import { SearchSelect } from "@/app/components/apps/surveys/shared/SearchSelect"
 import { unitLabel } from "@/app/components/apps/surveys/shared/units";
 import { WARN_TEXT } from "@/app/components/apps/surveys/shared/colors";
 import { apiMessage } from "../../settings/nhf-rates/types";
-import { dateTime, longDate } from "../../list/types";
+import { NO_SURVEYORS_TEXT, dateTime, longDate } from "../../list/types";
 import { money } from "../scope";
 import { DocViewer } from "../documents";
 import { ApprovalLine, ClientApprovalDialog } from "../client-approval";
@@ -416,6 +416,7 @@ const VariationDialog: React.FC<{
                       <FormField label="Surveyor">
                         {d.can.change_surveyor_in_details ? (
                           <SearchSelect
+                            noOptionsText={surveyors.length ? undefined : NO_SURVEYORS_TEXT}
                             options={surveyors.map((u) => ({ value: u.id, label: `${u.name}${u.id === d.survey.surveyor_id ? " (survey’s surveyor)" : ""}` }))}
                             value={form.surveyor_id ?? ""}
                             clearable={false}

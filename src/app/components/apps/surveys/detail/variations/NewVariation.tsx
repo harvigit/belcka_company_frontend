@@ -13,6 +13,7 @@ import { apiMessage } from "../../settings/nhf-rates/types";
 import { ElRow, ElementRows, checkRows, filledCount, newRow } from "./ElementRows";
 import { FileChips, pickFiles } from "./files";
 import { VoSetup, plural } from "./types";
+import { NO_SURVEYORS_TEXT } from "../../list/types";
 
 type Surveyor = { id: number; name: string };
 
@@ -152,6 +153,7 @@ const NewVariation: React.FC<{
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormField label="Surveyor *">
                   <SearchSelect
+                    noOptionsText={surveyors.length ? undefined : NO_SURVEYORS_TEXT}
                     options={surveyors.map((u) => ({ value: u.id, label: `${u.name}${u.id === survey.surveyor_id ? " (survey’s surveyor)" : ""}` }))}
                     value={surveyorId ?? ""}
                     placeholder="Choose…"

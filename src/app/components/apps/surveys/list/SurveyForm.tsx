@@ -29,7 +29,7 @@ import { DriverName } from "@/app/components/apps/vehicles/shared";
 import { apiMessage } from "../settings/nhf-rates/types";
 import NewAddressPanel from "./NewAddressPanel";
 import { PdDetails, PdFileCard } from "./PropertyDetail";
-import { PdAiStatus, PdSection, PdUpload, STATUS_META, SurveyDetail, SurveyOptions } from "./types";
+import { NO_SURVEYORS_TEXT, PdAiStatus, PdSection, PdUpload, STATUS_META, SurveyDetail, SurveyOptions } from "./types";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import { WARN_TEXT } from "@/app/components/apps/surveys/shared/colors";
 
@@ -573,7 +573,7 @@ const SurveyForm: React.FC<{
               getOptionLabel={(o) => o.name}
               isOptionEqualToValue={(o, v) => o.id === v.id}
               getOptionKey={(o) => o.id}
-              noOptionsText="No surveyors. A surveyor needs the Surveys permission in the app."
+              noOptionsText={options?.surveyors?.length ? "Nothing found" : NO_SURVEYORS_TEXT}
               renderOption={(props, o) => {
                 const { key: _key, ...rest } = props as any;
                 return (
