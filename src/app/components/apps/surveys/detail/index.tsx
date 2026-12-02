@@ -132,7 +132,13 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
     if (want && TABS.some((x) => x.value === want)) setTab(want);
     // ?vo=ID (the list's "Price VO-00n") opens that variation
     const voId = Number(q.get("vo"));
-    if (voId > 0) setVo({ id: voId });
+    if (voId > 0) {
+      setVo({ id: voId });
+      // opened once: take it out of the address, so a refresh after closing or deleting it does not open it again
+      q.delete("vo");
+      const rest = q.toString();
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
+    }
   }, []);
 
   const loadOptions = useCallback(async () => {
