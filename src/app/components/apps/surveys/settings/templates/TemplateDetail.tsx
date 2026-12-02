@@ -123,7 +123,7 @@ const ElementRow: React.FC<{ e: TplElement; depth: number }> = ({ e, depth }) =>
         borderColor: "divider",
         bgcolor: selected ? "#eef4ff" : undefined,
         "&:hover": { bgcolor: selected ? "#e6efff" : "#f8fafc" },
-        "&:hover .row-acts, &:hover .row-hint": { opacity: 1 },
+        "&:hover .row-hint": { opacity: 1 },
       }}
     >
       {canEdit && <Checkbox
@@ -150,7 +150,7 @@ const ElementRow: React.FC<{ e: TplElement; depth: number }> = ({ e, depth }) =>
           <Chip size="small" variant="outlined" label="Not in NHF" sx={{ color: WARN_TEXT, borderColor: WARN_BORDER }} />
         ) : notInNhf ? (
           <Tooltip title="This code is not in any NHF sheet, so it has no price">
-            <Button size="small" variant="outlined" sx={{ color: WARN_TEXT, borderColor: WARN_BORDER, "&:hover": { borderColor: WARN_TEXT, bgcolor: WARN_BG } }} onClick={() => c.onAddToNhf(e)}>Add to NHF</Button>
+            <Button size="small" variant="outlined" sx={{ color: WARN_TEXT, borderColor: WARN_BORDER, "&:hover": { color: WARN_TEXT, borderColor: WARN_TEXT, bgcolor: WARN_BG } }} onClick={() => c.onAddToNhf(e)}>Add to NHF</Button>
           </Tooltip>
         ) : (
           <Tooltip title={e.nhf && e.nhf.found ? `Base rate from ${e.nhf.sheet_name}` : "Rate kept on this element"}>
@@ -158,7 +158,7 @@ const ElementRow: React.FC<{ e: TplElement; depth: number }> = ({ e, depth }) =>
           </Tooltip>
         )}
       </Box>
-      <Stack direction="row" className="row-acts" sx={{ opacity: 0.35, transition: "opacity .15s", display: canEdit ? undefined : "none" }}>
+      <Stack direction="row" sx={{ display: canEdit ? undefined : "none" }}>
         <Tooltip title="Edit"><IconButton size="small" color="primary" onClick={() => c.onEdit(e)}><IconEdit size={17} /></IconButton></Tooltip>
         <Tooltip title="Delete"><IconButton size="small" color="error" onClick={() => c.onDelete(e)}><IconTrash size={17} /></IconButton></Tooltip>
       </Stack>

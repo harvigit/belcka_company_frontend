@@ -440,17 +440,13 @@ export const ElementDrawer: React.FC<{
               <SearchSelect placeholder="No, this template only" options={sheets.map((s) => ({ value: String(s.id), label: s.name }))} value={f.addTo} onChange={(v) => set("addTo", v ?? "")} />
             </FormField>
           )}
-          <Grid container spacing={2}>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <FormField label="UOM" hint={mode === "nhf" ? "From the NHF code" : undefined}>
-                {mode === "nhf" ? (
-                  <CustomTextField fullWidth size="small" value={uomLabel(picked?.uom ?? f.uom)} slotProps={{ input: { readOnly: true } }} sx={{ "& .MuiInputBase-root": { bgcolor: "#f4f6f8" } }} />
-                ) : (
-                  <SearchSelect clearable={false} options={uomOptions(units.codes, f.uom)} value={f.uom} onChange={(v) => v && set("uom", v)} />
-                )}
-              </FormField>
-            </Grid>
-          </Grid>
+          <FormField label="UOM" hint={mode === "nhf" ? "From the NHF code" : undefined}>
+            {mode === "nhf" ? (
+              <CustomTextField fullWidth size="small" value={uomLabel(picked?.uom ?? f.uom)} slotProps={{ input: { readOnly: true } }} sx={{ "& .MuiInputBase-root": { bgcolor: "#f4f6f8" } }} />
+            ) : (
+              <SearchSelect clearable={false} options={uomOptions(units.codes, f.uom)} value={f.uom} onChange={(v) => v && set("uom", v)} />
+            )}
+          </FormField>
           {field("comment", "Comment", { ph: "e.g. 3 keys for each", multiline: true })}
         </>
       )}
