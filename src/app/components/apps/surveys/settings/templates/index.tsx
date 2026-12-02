@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -46,6 +46,9 @@ const Templates: React.FC = () => {
   const [deleting, setDeleting] = useState(false);
   const [help, setHelp] = useState(false);
 
+  const lastQuery = useRef("");
+  // The shared table hook moves back to page 1 when the search / filters change, but calls this fetch before the new page
+  // is set, so it would still ask for the old page (empty list). A changed query always asks for page 1.
   const fetchTemplates = async () => {
     setLoading(true);
     try {
@@ -54,7 +57,9 @@ const Templates: React.FC = () => {
       setAll(rows);
       const q = searchTerm.trim().toLowerCase();
       const list = q ? rows.filter((r) => r.name.toLowerCase().includes(q)) : rows;
-      const start = pagination.pageIndex * pagination.pageSize;
+      const same = q === lastQuery.current;
+      lastQuery.current = q;
+      const start = same ? pagination.pageIndex * pagination.pageSize : 0;
       setData(list.slice(start, start + pagination.pageSize));
       setTotalRows(list.length);
       setPageCount(Math.ceil(list.length / pagination.pageSize));

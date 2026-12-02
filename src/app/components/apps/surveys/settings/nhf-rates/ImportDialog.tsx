@@ -46,7 +46,7 @@ type Preview = {
   rate_is_price: boolean;
   stats: { codes: number; no_rate: number; duplicates: number };
   sample: any[];
-  target: { id: number; name: string } | null;
+  target: { id: number; name: string; effective_date?: string | null } | null;
   compare: {
     current_version: number | null;
     current_codes: number;
@@ -84,6 +84,7 @@ const ImportDialog: React.FC<Props> = ({ open, target, onClose, onImported }) =>
   const [step, setStep] = useState(0);
   const [file, setFile] = useState<File | null>(null);
   const [effective, setEffective] = useState(today());
+  const [dateTouched, setDateTouched] = useState(false); // the user picked the date themselves
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [sheetName, setSheetName] = useState("");
@@ -101,6 +102,7 @@ const ImportDialog: React.FC<Props> = ({ open, target, onClose, onImported }) =>
     setMapping(null);
     setKeepAdded(true);
     setEffective(target?.effective_date || today());
+    setDateTouched(false);
   }, [open, target]);
 
   const form = (over: { sheet?: string; head?: number | null; map?: Mapping | null } = {}) => {
@@ -123,6 +125,8 @@ const ImportDialog: React.FC<Props> = ({ open, target, onClose, onImported }) =>
       const res = await api.post("nhf-rates/import/preview", form(over));
       const d: Preview = res.data.data;
       setPreview(d);
+      // uploading a tab that is already a sheet: keep that sheet's effective date (not today) unless the user chose one
+      if (!target && !dateTouched && d.target?.effective_date) setEffective(d.target.effective_date);
       setSheetName(d.sheet);
       setHeaderRow(d.header_row);
       setMapping(d.mapping);
@@ -203,7 +207,10 @@ const ImportDialog: React.FC<Props> = ({ open, target, onClose, onImported }) =>
               <Typography className="f-14" fontWeight={600} mb={0.5}>
                 Effective from
               </Typography>
-              <CustomTextField type="date" value={effective} onChange={(e: any) => setEffective(e.target.value)} sx={{ maxWidth: 240 }} />
+              <CustomTextField type="date" value={effective} onChange={(e: any) => {
+                setEffective(e.target.value);
+                setDateTouched(true);
+              }} sx={{ maxWidth: 240 }} />
               <Typography variant="body2" color="text.secondary" mt={0.5}>
                 The date these rates start. Used when two sheets have the same code.
               </Typography>
@@ -369,7 +376,10 @@ const ImportDialog: React.FC<Props> = ({ open, target, onClose, onImported }) =>
             {targetNote}
             <Box>
               <Typography className="f-14" fontWeight={600} mb={0.5}>Effective from</Typography>
-              <CustomTextField type="date" value={effective} onChange={(e: any) => setEffective(e.target.value)} sx={{ maxWidth: 240 }} />
+              <CustomTextField type="date" value={effective} onChange={(e: any) => {
+                setEffective(e.target.value);
+                setDateTouched(true);
+              }} sx={{ maxWidth: 240 }} />
             </Box>
             <Grid container spacing={1.5}>
               {[
@@ -412,7 +422,7 @@ const ImportDialog: React.FC<Props> = ({ open, target, onClose, onImported }) =>
             )}
             {!!p.compare?.removed && (
               <Alert severity="warning">
-                {p.compare.removed.toLocaleString("en-GB")} codes are not in the new version. Template lines with those
+                {p.compare.removed.toLocaleString("en-GB")} {p.compare.removed === 1 ? "code is" : "codes are"} not in the new version. Template lines with those
                 codes will show <b>no rate</b> unless another sheet has them. They stay in v{p.compare.current_version}{" "}
                 under Versions.
               </Alert>

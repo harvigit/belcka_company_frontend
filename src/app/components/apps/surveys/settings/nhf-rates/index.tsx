@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -128,6 +128,9 @@ const NhfRates: React.FC = () => {
     }
   }, [sheetId]);
 
+  const lastQuery = useRef("");
+  // The shared table hook moves back to page 1 when the search / filters change, but calls this fetch before the new page
+  // is set, so it would still ask for the old page (empty list). A changed query always asks for page 1.
   const fetchCodes = async () => {
     if (!sheetId) {
       setData([]);
@@ -136,7 +139,10 @@ const NhfRates: React.FC = () => {
     }
     setLoading(true);
     try {
-      const params = new URLSearchParams({ page: String(pagination.pageIndex + 1), limit: String(pagination.pageSize) });
+      const query = JSON.stringify([sheetId, searchTerm.trim(), filters]);
+      const page = query === lastQuery.current ? pagination.pageIndex + 1 : 1;
+      lastQuery.current = query;
+      const params = new URLSearchParams({ page: String(page), limit: String(pagination.pageSize) });
       if (searchTerm.trim()) params.set("search", searchTerm.trim());
       if (filters.element_1) params.set("element_1", filters.element_1);
       const res = await api.get(`nhf-rates/sheets/${sheetId}/codes?${params.toString()}`);

@@ -160,7 +160,8 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
   const qsReview = async (start: boolean) => {
     if (start) {
       try {
-        await api.post(`survey-qs/${surveyId}/start`);
+        const res = await api.post(`survey-qs/${surveyId}/start`);
+        toast.success(res.data.message);
       } catch (e) {
         toast.error(apiMessage(e, "Could not start the review."));
         return;
@@ -198,6 +199,8 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
 
   const manage = s.access.manage;
   const tabs = TABS.filter((x) => manage || !x.office);
+  // a tab this user cannot see (e.g. ?tab=qs for a surveyor) falls back to Overview
+  const shown = tabs.some((x) => x.value === tab) ? tab : "overview";
 
   return (
     <BlankCard>
@@ -266,6 +269,7 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
           {manage && s.scope ? (
             <TotalsCards
               scope={s.scope}
+              reopened={!!s.scope.initial.sow && s.status !== "completed"}
               onVariations={() => {
                 setTab("overview");
                 setOpenVariations(true);
@@ -291,7 +295,7 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
         </Stack>
 
         <Stack direction="row" alignItems="center" gap={1} sx={{ mt: 2, borderBottom: 1, borderColor: "divider" }}>
-          <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ flex: 1, minWidth: 0 }}>
+          <Tabs value={shown} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ flex: 1, minWidth: 0 }}>
             {tabs.map((t) => (
               <Tab key={t.value} value={t.value} label={t.label} />
             ))}
@@ -304,14 +308,14 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
             open={help}
             onClose={() => setHelp(false)}
             sx={{ mb: 3 }}
-            points={(!manage && HELP[tab]?.surveyor) || HELP[tab]?.office || []}
+            points={(!manage && HELP[shown]?.surveyor) || HELP[shown]?.office || []}
           />
-          {tab === "overview" && <OverviewTab s={s} ins={ins} onTab={setTab} openVariations={openVariations} onDoc={(kind, version) => setDoc({ kind, version })} onMarkClient={() => setMarkClient(true)} onChanged={load} onOpenVo={(id, action) => setVo({ id, action })} onNewVo={() => setNewVo(true)} />}
-          {tab === "pd" && <PropertyDetailTab s={s} aiEnabled={!!options?.ai_enabled} onChanged={load} />}
-          {tab === "ins" && <InspectionTab s={s} ins={ins} />}
-          {tab === "qs" && manage && <QsPricing surveyId={s.id} ins={ins} onChanged={load} awaitingClient={!!s.client_approval && !s.client_approval.approved} onMarkClient={() => setMarkClient(true)} />}
-          {tab === "docs" && manage && <DocumentsTab s={s} onChanged={load} />}
-          {tab === "history" && <HistoryTab s={s} />}
+          {shown === "overview" && <OverviewTab s={s} ins={ins} onTab={setTab} openVariations={openVariations} onDoc={(kind, version) => setDoc({ kind, version })} onMarkClient={() => setMarkClient(true)} onChanged={load} onOpenVo={(id, action) => setVo({ id, action })} onNewVo={() => setNewVo(true)} />}
+          {shown === "pd" && <PropertyDetailTab s={s} aiEnabled={!!options?.ai_enabled} onChanged={load} />}
+          {shown === "ins" && <InspectionTab s={s} ins={ins} />}
+          {shown === "qs" && manage && <QsPricing key={`qs-${s.status}`} surveyId={s.id} ins={ins} onChanged={load} awaitingClient={!!s.client_approval && !s.client_approval.approved} onMarkClient={() => setMarkClient(true)} />}
+          {shown === "docs" && manage && <DocumentsTab s={s} onChanged={load} />}
+          {shown === "history" && <HistoryTab s={s} />}
         </Box>
       </CardContent>
 

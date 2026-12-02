@@ -47,6 +47,7 @@ import { PdDetails, PdFileCard } from "./PropertyDetail";
 import { NO_SURVEYORS_TEXT, PdAiStatus, PdSection, PdUpload, STATUS_META, SurveyDetail, SurveyOptions } from "./types";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import { WARN_TEXT } from "@/app/components/apps/surveys/shared/colors";
+import ConfirmDialog from "@/app/components/apps/inventory-new/shared/ConfirmDialog";
 
 type Form = {
   title: string;
@@ -88,6 +89,9 @@ const initials = (name: string) =>
     .slice(0, 2)
     .map((x) => x[0]?.toUpperCase())
     .join("");
+
+// The form as text, to see whether anything changed since it opened (a new survey's reference is filled in for you).
+const snapshot = (f: Form, shared: boolean, withRef: boolean) => JSON.stringify({ ...f, reference: withRef ? f.reference : "", shared });
 
 const issues = (f: Form) => {
   const e: Partial<Record<keyof Form, string>> = {};
@@ -190,8 +194,15 @@ const SurveyForm: React.FC<{
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null); // the dialog body mounts after open (portal)
   const [active, setActive] = useState<SectionKey>("prop");
   const fileRef = useRef<HTMLInputElement>(null);
+  // what the form held when it opened: closing with changes asks first (Esc, a click outside, ✕ or Cancel)
+  const baseline = useRef("");
+  const [askClose, setAskClose] = useState(false);
+  const [refError, setRefError] = useState(""); // the server refused the reference (e.g. already used)
 
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((p) => ({ ...p, [k]: v }));
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => {
+    if (k === "reference") setRefError("");
+    setForm((p) => ({ ...p, [k]: v }));
+  };
 
   const loadAddresses = useCallback(async (projectId: number | null) => {
     setAddresses([]);
@@ -220,9 +231,12 @@ const SurveyForm: React.FC<{
     setPdRemoved(false);
     setPdBusy(null);
     setNewAddress(false);
+    setAskClose(false);
+    setRefError("");
     if (!surveyId) {
       setStatus("draft");
       setForm(emptyForm(options?.next_reference ?? ""));
+      baseline.current = snapshot(emptyForm(), false, false);
       setAddresses([]);
       return;
     }
@@ -232,7 +246,7 @@ const SurveyForm: React.FC<{
         const res = await api.get(`surveys/${surveyId}`);
         const s: SurveyDetail = res.data.data;
         setStatus(s.status);
-        setForm({
+        const loaded: Form = {
           title: s.title,
           reference: s.reference,
           project_id: s.project?.id ?? null,
@@ -241,8 +255,10 @@ const SurveyForm: React.FC<{
           surveyor_id: s.surveyor?.id ?? null,
           survey_date: s.survey_date ?? today(),
           notes: s.notes ?? "",
-        });
+        };
+        setForm(loaded);
         const p = s.property_detail;
+        baseline.current = snapshot(loaded, !!p?.shared, true);
         if (p) {
           setPd({ kind: "saved", name: p.file_name ?? "Property detail.pdf", size: p.file_size, url: p.url, status: p.ai_status, details: p.details });
           setPdShared(p.shared);
@@ -279,6 +295,14 @@ const SurveyForm: React.FC<{
   const pdDetails = pd ? (pd.kind === "saved" ? pd.details : pd.upload.details) : null;
   const pdUrl = pd ? (pd.kind === "saved" ? pd.url : pd.upload.url) : null;
   const pdSize = pd ? (pd.kind === "saved" ? pd.size : pd.upload.file_size) : null;
+
+  const dirty = !loading && editable && (snapshot(form, !!pd && pdShared, isEdit) !== baseline.current || pd?.kind === "upload" || pdRemoved);
+  // Esc, a click outside, ✕ and Cancel: ask first when something was changed
+  const requestClose = () => {
+    if (saving) return;
+    if (dirty) setAskClose(true);
+    else onClose();
+  };
 
   const goTo = (key: SectionKey) => {
     setActive(key);
@@ -390,7 +414,13 @@ const SurveyForm: React.FC<{
       toast.success(res.data.message);
       onSaved();
     } catch (err) {
-      setServerError(apiMessage(err, "Could not save the survey."));
+      const m = apiMessage(err, "Could not save the survey.");
+      // a reference problem is shown on the Reference field, so go back to the form (it is hidden on the PDF step)
+      if (/reference/i.test(m)) {
+        setRefError(m);
+        setStep("form");
+        setTimeout(() => goTo("det"), 50);
+      } else setServerError(m);
     }
     setSaving(false);
   };
@@ -554,8 +584,8 @@ const SurveyForm: React.FC<{
               fullWidth
               value={form.reference}
               onChange={(e: any) => set("reference", e.target.value.slice(0, 100))}
-              error={!!errors.reference}
-              helperText={errors.reference ?? (isEdit ? " " : "Created for you")}
+              error={!!errors.reference || !!refError}
+              helperText={errors.reference ?? (refError || (isEdit ? " " : "Created for you"))}
             />
           </Grid>
           <Grid size={12}>
@@ -793,7 +823,7 @@ const SurveyForm: React.FC<{
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={requestClose}
       fullScreen={mobile}
       fullWidth
       maxWidth="md"
@@ -818,7 +848,7 @@ const SurveyForm: React.FC<{
               {step === "pd" ? "Check the details AI read from the PDF" : isEdit ? "Change the survey details" : "Build a survey in just a few steps"}
             </Typography>
           </Box>
-          <IconButton onClick={onClose} aria-label="Close">
+          <IconButton onClick={requestClose} aria-label="Close">
             <IconX size={20} />
           </IconButton>
         </Stack>
@@ -870,11 +900,17 @@ const SurveyForm: React.FC<{
               Back
             </Button>
           ) : (
-            <Button variant="outlined" color="inherit" onClick={onClose}>
+            <Button variant="outlined" color="inherit" onClick={requestClose}>
               Cancel
             </Button>
           )}
-          {step === "form" && pd && !pdBusy ? (
+          {/* a saved PDF: save straight away; its details can still be looked at */}
+          {step === "form" && pd?.kind === "saved" && !pdBusy && (
+            <Button color="inherit" onClick={next} disabled={loading}>
+              Check property detail
+            </Button>
+          )}
+          {step === "form" && pd?.kind === "upload" && !pdBusy ? (
             <Button variant="contained" endIcon={<IconChevronRight size={16} />} disabled={loading || !editable} onClick={next}>
               Next: check property detail
             </Button>
@@ -890,6 +926,18 @@ const SurveyForm: React.FC<{
           )}
         </Stack>
       </Stack>
+      <ConfirmDialog
+        open={askClose}
+        title={isEdit ? "Discard your changes?" : "Discard this survey?"}
+        confirmLabel="Discard"
+        confirmColor="error"
+        onClose={() => setAskClose(false)}
+        onConfirm={() => {
+          setAskClose(false);
+          onClose();
+        }}
+        message={isEdit ? "The changes you made are not saved yet. Close without saving them?" : "What you filled in is not saved yet. Close without creating the survey?"}
+      />
       <input ref={fileRef} type="file" accept=".pdf,application/pdf" hidden onChange={(e) => uploadPdf(e.target.files?.[0])} />
     </Dialog>
   );

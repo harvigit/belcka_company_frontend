@@ -42,7 +42,7 @@ const IconBox: React.FC<{ tone: string; bg: string; children: React.ReactNode }>
 );
 
 /** Total Initial Scope · Total VOs · Variations */
-export const TotalsCards: React.FC<{ scope: ScopeOfWorks; onVariations: () => void }> = ({ scope, onVariations }) => {
+export const TotalsCards: React.FC<{ scope: ScopeOfWorks; onVariations: () => void; reopened?: boolean }> = ({ scope, onVariations, reopened = false }) => {
   const vs = scope.variations;
   const byStatus = Object.entries(VO_STATUS)
     .map(([k, m]) => [m.label.toLowerCase().replace(/\bqs\b/, "QS"), vs.filter((v) => v.status === k).length] as const)
@@ -75,7 +75,12 @@ export const TotalsCards: React.FC<{ scope: ScopeOfWorks; onVariations: () => vo
         <IconBox tone="#13A574" bg="#E6FFFA"><IconFileText size={20} /></IconBox>,
         "Total Initial Scope",
         money(scope.initial.total),
-        scope.initial.sow ? `Priced SOW v${scope.initial.sow.version} · approved` : "Priced SOW not issued yet",
+        // after Reopen review the issued SOW is no longer the approved one: say so (approving again issues the next version)
+        scope.initial.sow
+          ? reopened
+            ? `Review reopened · Priced SOW v${scope.initial.sow.version} is replaced when approved again`
+            : `Priced SOW v${scope.initial.sow.version} · approved`
+          : "Priced SOW not issued yet",
       )}
       {card(
         <IconBox tone="#7c3aed" bg="#f3e8ff"><IconCurrencyPound size={20} /></IconBox>,
@@ -299,6 +304,8 @@ export const ScopeOfWorksCard: React.FC<{
   const isOpen = (k: string) => open[k] ?? (openAll && k !== "init");
   const ini = scope.initial;
   const client = s.client_approval;
+  // a survey approved before and now back in QS review (Reopen review)
+  const reopened = !!ini.sow && s.status !== "completed";
   return (
     <Paper variant="outlined" sx={{ borderRadius: 2 }} id="scope-of-works">
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} sx={{ px: 2, pt: 2 }}>
@@ -347,17 +354,23 @@ export const ScopeOfWorksCard: React.FC<{
               Initial Scope of Works{" "}
               {ini.sow && (
                 <Typography component="span" className="f-14" color="textSecondary" fontWeight={400}>
-                  (Approved)
+                  {reopened ? "(Review reopened)" : "(Approved)"}
                 </Typography>
               )}
             </>
           }
-          sub={ini.sow ? `Priced SOW v${ini.sow.version} · issued ${longDate(ini.sow.issued_at)}` : "Priced SOW not issued yet"}
+          sub={
+            ini.sow
+              ? reopened
+                ? `Priced SOW v${ini.sow.version} (issued ${longDate(ini.sow.issued_at)}) · the QS is changing it; approving again issues v${ini.sow.version + 1}`
+                : `Priced SOW v${ini.sow.version} · issued ${longDate(ini.sow.issued_at)}`
+              : "Priced SOW not issued yet"
+          }
           amount={money(ini.total)}
           chips={
             ini.sow ? (
               <>
-                <Chip size="small" color="success" label="Approved" />
+                {reopened ? <Chip size="small" color="warning" label="Review reopened" /> : <Chip size="small" color="success" label="Approved" />}
                 {client && <Chip size="small" color={client.approved ? "success" : "warning"} variant="outlined" label={client.approved ? "Client approved" : "Awaiting client"} />}
               </>
             ) : (

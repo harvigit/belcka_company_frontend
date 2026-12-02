@@ -622,9 +622,15 @@ const TemplateDetail: React.FC<{ id: number; onBack: () => void }> = ({ id, onBa
                       {roomSkipped > 0 && (
                         <>
                           {" · "}
-                          <Box component="span" sx={{ color: WARN_TEXT, fontWeight: 600, cursor: "pointer", textDecoration: "underline" }} onClick={() => setElDlg({ nodeId: room.id, element: null })}>
-                            {roomSkipped} skipped at import
-                          </Box>
+                          {canEdit ? (
+                            <Box component="span" sx={{ color: WARN_TEXT, fontWeight: 600, cursor: "pointer", textDecoration: "underline" }} onClick={() => setElDlg({ nodeId: room.id, element: null })}>
+                              {roomSkipped} skipped at import
+                            </Box>
+                          ) : (
+                            <Box component="span" sx={{ color: WARN_TEXT, fontWeight: 600 }}>
+                              {roomSkipped} skipped at import
+                            </Box>
+                          )}
                         </>
                       )}
                     </Typography>

@@ -391,7 +391,7 @@ const LineDialog: React.FC<{
                     value={rate}
                     placeholder="Enter the rate"
                     inputProps={{ inputMode: "decimal" }}
-                    onChange={(e: any) => /^-?\d{0,8}(\.\d{0,4})?$/.test(e.target.value) && setRate(e.target.value)}
+                    onChange={(e: any) => /^\d{0,8}(\.\d{0,4})?$/.test(e.target.value) && setRate(e.target.value)}
                     onBlur={saveRate}
                     onKeyDown={(e: any) => e.key === "Enter" && e.target.blur()}
                     slotProps={{ input: { startAdornment: <InputAdornment position="start">£</InputAdornment> } }}
@@ -767,7 +767,7 @@ const QsPricing: React.FC<{ surveyId: number; ins: InspectionData | null; onChan
       )}
       {t.changed_after_review > 0 && (
         <Alert severity="warning">
-          {t.changed_after_review} {t.changed_after_review === 1 ? "line was" : "lines were"} changed by the surveyor after the rework and {t.changed_after_review === 1 ? "is" : "are"} back to review. Other lines keep their decision.
+          {t.changed_after_review} {t.changed_after_review === 1 ? "line was" : "lines were"} changed by the surveyor after the rework and {t.changed_after_review === 1 ? "is" : "are"} back to review. Where the surveyor changed the quantity or unit, their new figure is used (check the rate). Other lines keep their decision.
         </Alert>
       )}
 

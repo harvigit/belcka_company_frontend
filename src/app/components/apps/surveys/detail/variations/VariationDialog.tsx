@@ -71,7 +71,7 @@ const RESULT: Record<VoItem["result"], { label: string; color: "default" | "prim
 };
 
 /** Quantity or rate typed by the QS; saved when the field loses focus (rate empty = back to the NHF rate). */
-const PriceInput: React.FC<{ value: number | null; placeholder?: string; prefix?: string; suffix?: string; disabled: boolean; onSave: (v: number | null) => Promise<void> }> = ({
+const PriceInput: React.FC<{ value: number | null; placeholder?: string; prefix?: string; suffix?: string; disabled: boolean; onSave: (v: number | null) => Promise<boolean | void> }> = ({
   value,
   placeholder,
   prefix,
@@ -85,7 +85,10 @@ const PriceInput: React.FC<{ value: number | null; placeholder?: string; prefix?
     const n = v.trim() === "" ? null : Number(v);
     if (n !== null && Number.isNaN(n)) return setV(value === null ? "" : String(value));
     if (n === value) return;
-    onSave(n);
+    // a refused value (e.g. 0) goes back to the saved one
+    Promise.resolve(onSave(n)).then((ok) => {
+      if (ok === false) setV(value === null ? "" : String(value));
+    });
   };
   return (
     <CustomTextField
@@ -94,7 +97,7 @@ const PriceInput: React.FC<{ value: number | null; placeholder?: string; prefix?
       placeholder={placeholder}
       disabled={disabled}
       inputProps={{ inputMode: "decimal", style: { textAlign: "right" } }}
-      onChange={(e: any) => /^-?\d{0,8}(\.\d{0,4})?$/.test(e.target.value) && setV(e.target.value)}
+      onChange={(e: any) => /^\d{0,8}(\.\d{0,4})?$/.test(e.target.value) && setV(e.target.value)}
       onBlur={commit}
       onKeyDown={(e: any) => e.key === "Enter" && e.target.blur()}
       sx={{ width: 112 }}
@@ -157,10 +160,16 @@ const VariationDialog: React.FC<{
       return true;
     } catch (e) {
       toast.error(apiMessage(e, fallback));
+      // the variation may have changed elsewhere (e.g. the surveyor started checking): show it as it is now
+      await load();
+      onChanged();
       setBusy(false);
       return false;
     }
   };
+  // Why "Approve variation" cannot open yet (the same check for the footer button and the ⋮ menu).
+  const approveBlock = (x: VoDetail) =>
+    !x.items.some((i) => i.is_work) ? "There is nothing to price: send it back to the surveyor or add a priced line" : x.totals.open ? `Confirm the price of ${plural(x.totals.open, "line")} first` : "";
   const base = `surveys/${surveyId}/variations/${voId}`;
   // Deleting a draft: the variation is gone, so do not load it again (that showed "Variation not found."); refresh the page and close.
   const removeDraft = async () => {
@@ -184,7 +193,7 @@ const VariationDialog: React.FC<{
     started.current = d.variation.id;
     if (action === "recall") recall();
     else if (action === "confirm_all") confirmAll();
-    else if (action === "client_undo") run(() => api.delete(`${base}/client-approval`), "Could not remove the client approval.");
+    else if (action === "approve" && approveBlock(d)) toast.error(approveBlock(d));
     else if (action === "pdf") setDoc({ kind: "vo", version: d.documents[0]?.version ?? 0, variationId: d.variation.id });
     else if (action === "omit" && d.omit_block) toast.error(d.omit_block);
     else setSub(action);
@@ -241,7 +250,7 @@ const VariationDialog: React.FC<{
   };
   const removeFile = (id: number) => run(() => api.delete(`${base}/files/${id}`), "Could not remove the file.");
   const priceItem = (it: VoItem, body: Record<string, unknown>) =>
-    run(() => api.put(`${base}/items/${it.id}`, body), "Could not save the line.").then(() => undefined);
+    run(() => api.put(`${base}/items/${it.id}`, body), "Could not save the line.");
 
   const banner: Record<string, { sev: "info" | "warning" | "success"; icon: React.ReactNode; body: React.ReactNode }> = {
     surveyor: {
@@ -786,7 +795,7 @@ const VariationDialog: React.FC<{
                 startIcon={<IconCheck size={16} />}
                 disabled={busy}
                 onClick={() => {
-                  const miss = !d.items.some((i) => i.is_work) ? "There is nothing to price: send it back to the surveyor or add a priced line" : t.open ? `Confirm the price of ${plural(t.open, "line")} first` : "";
+                  const miss = approveBlock(d);
                   if (miss) toast.error(miss);
                   else setSub("approve");
                 }}
@@ -810,6 +819,23 @@ const VariationDialog: React.FC<{
       {sub === "client" && d.client_approval && !d.client_approval.approved && (
         <ClientApprovalDialog surveyId={surveyId} variation={{ id: v.id, label: v.label, title: v.title, total: t.total }} onClose={() => setSub(null)} onSaved={done} />
       )}
+      {/* ⋮ › Undo client approval: ask first, as the popup's own Undo does */}
+      <ConfirmDialog
+        open={sub === "client_undo" && !!d.client_approval?.approved}
+        title="Remove the client approval"
+        confirmLabel="Remove"
+        confirmColor="error"
+        busy={busy}
+        onClose={() => setSub(null)}
+        onConfirm={async () => {
+          if (await run(() => api.delete(`${base}/client-approval`), "Could not remove the client approval.")) setSub(null);
+        }}
+        message={
+          <>
+            Remove the client approval of <b>{v.label}</b>? It goes back to Awaiting client.
+          </>
+        }
+      />
       <ConfirmDialog
         open={sub === "delete" && d.can.delete}
         title={`Delete draft ${v.label}?`}

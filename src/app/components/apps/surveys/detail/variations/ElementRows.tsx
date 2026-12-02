@@ -347,7 +347,7 @@ export const ElementRows: React.FC<{ areas: VoArea[]; rows: ElRow[]; setRows: (r
                             placeholder="Rate"
                             value={r.rate}
                             inputProps={{ inputMode: "decimal" }}
-                            onChange={(e: any) => /^-?\d{0,8}(\.\d{0,4})?$/.test(e.target.value) && set(i, { rate: e.target.value, err: "" })}
+                            onChange={(e: any) => /^\d{0,8}(\.\d{0,4})?$/.test(e.target.value) && set(i, { rate: e.target.value, err: "" })}
                             slotProps={{ input: { startAdornment: <InputAdornment position="start">£</InputAdornment> } }}
                           />
                         </TableCell>

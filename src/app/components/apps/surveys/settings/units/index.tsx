@@ -91,7 +91,8 @@ const Units: React.FC = () => {
       await after(res.data.message);
     } catch (x) {
       const m = apiMessage(x, "Could not save the unit.");
-      if (/code/i.test(m) && !/label/i.test(m)) setErr({ code: m });
+      if (/other ways|another word/i.test(m)) setErr({ aliases: m });
+      else if (/code/i.test(m) && !/label/i.test(m)) setErr({ code: m });
       else if (/default/i.test(m)) setErr({ is_default: m });
       else setErr({ label: m });
     }
@@ -205,8 +206,8 @@ const Units: React.FC = () => {
         <FormField label="Code *" hint={err.code ? undefined : codeLocked ? `Used by ${editing!.used_text}, so the code cannot change.` : "What is saved, e.g. sm or ltr. No spaces."}>
           <CustomTextField fullWidth size="small" value={f.code} placeholder="e.g. ltr" disabled={codeLocked} onChange={(e: any) => set("code", e.target.value)} error={!!err.code} helperText={err.code || undefined} />
         </FormField>
-        <FormField label="Other ways to write it" hint="Comma separated, e.g. l, liter, litres. Used when rows are pasted or imported from Excel.">
-          <CustomTextField fullWidth size="small" value={f.aliases} placeholder="Optional" onChange={(e: any) => set("aliases", e.target.value)} />
+        <FormField label="Other ways to write it" hint={err.aliases ? undefined : "Comma separated, e.g. l, liter, litres. Used when rows are pasted or imported from Excel."}>
+          <CustomTextField fullWidth size="small" value={f.aliases} placeholder="Optional" onChange={(e: any) => set("aliases", e.target.value)} error={!!err.aliases} helperText={err.aliases || undefined} />
         </FormField>
         <FormField label="Default unit" hint={err.is_default || "New rows start with this unit. Only one unit is the default."}>
           <FormControlLabel

@@ -161,7 +161,7 @@ export const OverviewTab: React.FC<{
               </Field>
               <Field label="Project">
                 {s.project?.name ?? "–"}
-                {s.project && (
+                {s.project && s.project.uplift_percent !== null && (
                   <Typography variant="caption" color="textSecondary" display="block">
                     Uplift {s.project.uplift_percent}%
                   </Typography>
