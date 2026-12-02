@@ -24,6 +24,7 @@ import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import StatusStepper from "./StatusStepper";
 import { TotalsCards } from "./scope";
 import { HowItWorksButton, HowItWorksNotes } from "../shared/HowItWorks";
+import { usePageTitle } from "../shared/usePageTitle";
 
 // "How it works" for each tab of the survey page; the surveyor (view only) gets their own short version.
 const HELP: Record<string, { office: React.ReactNode[]; surveyor?: React.ReactNode[] }> = {
@@ -100,6 +101,7 @@ const TABS = [
 const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
   const router = useRouter();
   const [s, setS] = useState<SurveyDetail | null>(null);
+  usePageTitle(s ? `${s.reference} · Survey` : "Survey");
   const [ins, setIns] = useState<InspectionData | null>(null);
   const [options, setOptions] = useState<SurveyOptions | null>(null);
   const [missing, setMissing] = useState(false);
@@ -130,7 +132,13 @@ const SurveyPage: React.FC<{ surveyId: number }> = ({ surveyId }) => {
     if (want && TABS.some((x) => x.value === want)) setTab(want);
     // ?vo=ID (the list's "Price VO-00n") opens that variation
     const voId = Number(q.get("vo"));
-    if (voId > 0) setVo({ id: voId });
+    if (voId > 0) {
+      setVo({ id: voId });
+      // opened once: take it out of the address, so a refresh after closing or deleting it does not open it again
+      q.delete("vo");
+      const rest = q.toString();
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
+    }
   }, []);
 
   const loadOptions = useCallback(async () => {

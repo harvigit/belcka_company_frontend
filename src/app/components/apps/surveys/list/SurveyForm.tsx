@@ -14,13 +14,28 @@ import {
   IconButton,
   Link,
   Stack,
+  Step,
+  StepButton,
+  StepLabel,
+  Stepper,
   Switch,
   Typography,
   useMediaQuery,
   useTheme,
 } from "@mui/material";
 import Alert from "@/app/components/apps/surveys/shared/SurveyAlert";
-import { IconCheck, IconChevronLeft, IconChevronRight, IconDoor, IconPlus, IconRefresh, IconTrash, IconUpload, IconX } from "@tabler/icons-react";
+import {
+  IconCheck,
+  IconChevronLeft,
+  IconChevronRight,
+  IconClipboardCheck,
+  IconDoor,
+  IconPlus,
+  IconRefresh,
+  IconTrash,
+  IconUpload,
+  IconX,
+} from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import { useSession } from "next-auth/react";
 import api from "@/utils/axios";
@@ -171,7 +186,9 @@ const SurveyForm: React.FC<{
   const [pdShared, setPdShared] = useState(false);
   const [pdRemoved, setPdRemoved] = useState(false);
   const [pdBusy, setPdBusy] = useState<string | null>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null); // the dialog body mounts after open (portal)
+  const [active, setActive] = useState<SectionKey>("prop");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((p) => ({ ...p, [k]: v }));
@@ -263,7 +280,29 @@ const SurveyForm: React.FC<{
   const pdUrl = pd ? (pd.kind === "saved" ? pd.url : pd.upload.url) : null;
   const pdSize = pd ? (pd.kind === "saved" ? pd.size : pd.upload.file_size) : null;
 
-  const goTo = (key: string) => document.getElementById(`svf-${key}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const goTo = (key: SectionKey) => {
+    setActive(key);
+    document.getElementById(`svf-${key}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  // The step bar follows the section in view while the form scrolls.
+  useEffect(() => {
+    const box = scrollEl;
+    if (!open || step !== "form" || loading || !box) return;
+    const onScroll = () => {
+      const top = box.getBoundingClientRect().top;
+      let cur: SectionKey = SECTIONS[0].key;
+      for (const sec of SECTIONS) {
+        const el = document.getElementById(`svf-${sec.key}`);
+        if (el && el.getBoundingClientRect().top - top <= 80) cur = sec.key;
+      }
+      if (box.scrollTop + box.clientHeight >= box.scrollHeight - 4) cur = SECTIONS[SECTIONS.length - 1].key;
+      setActive(cur);
+    };
+    onScroll();
+    box.addEventListener("scroll", onScroll, { passive: true });
+    return () => box.removeEventListener("scroll", onScroll);
+  }, [open, step, loading, scrollEl]);
 
   const pickProject = (id: number | null) => {
     setForm((p) => ({ ...p, project_id: id, address_id: null }));
@@ -705,65 +744,51 @@ const SurveyForm: React.FC<{
     </Stack>
   );
 
-  const pill = (key: string, label: React.ReactNode, ok: boolean, n: number | null, onClick?: () => void, current = false) => (
-    <ButtonBase
-      key={key}
-      onClick={onClick}
+  // Step bar (client design): numbered steps with a line between them; the current one is blue and underlined, a done one
+  // gets a green tick. On the form a step scrolls to its section; on the property detail step the first one goes back.
+  const steps =
+    step === "form"
+      ? SECTIONS.map((sec) => ({ key: sec.key, label: sec.label, optional: "optional" in sec && sec.optional, done: done[sec.key], current: active === sec.key, onClick: () => goTo(sec.key) }))
+      : [
+          { key: "back", label: "Survey details", optional: false, done: true, current: false, onClick: () => setStep("form") },
+          { key: "check", label: "Check property detail", optional: false, done: false, current: true, onClick: undefined },
+        ];
+
+  const stepBar = (
+    <Stepper
+      nonLinear
+      alternativeLabel
+      activeStep={steps.findIndex((x) => x.current)}
       sx={{
-        gap: 0.75,
-        pl: 0.6,
-        pr: 1.5,
-        py: 0.5,
-        borderRadius: 5,
-        fontSize: 13,
-        fontWeight: 600,
-        border: "1px solid",
-        borderColor: ok ? "success.main" : current ? "primary.main" : "grey.300",
-        color: ok ? "success.dark" : current ? "primary.main" : "text.primary",
-        backgroundColor: ok ? "success.light" : current ? "primary.light" : "background.paper",
-        whiteSpace: "nowrap",
-        flexShrink: 0,
+        mt: 2,
+        "& .MuiStepButton-root": { py: 0.5, my: 0, borderRadius: 1.5 },
+        "& .MuiStepIcon-root": { color: "grey.200", width: 26, height: 26 },
+        "& .MuiStepIcon-root .MuiStepIcon-text": { fill: theme.palette.text.secondary, fontWeight: 700 },
+        "& .MuiStepIcon-root.Mui-active": { color: "primary.main" },
+        "& .MuiStepIcon-root.Mui-active .MuiStepIcon-text": { fill: "#fff" },
+        "& .MuiStepIcon-root.Mui-completed": { color: "success.main" },
+        "& .MuiStepConnector-root": { top: 17, left: "calc(-50% + 22px)", right: "calc(50% + 22px)" },
+        "& .MuiStepLabel-label": { fontSize: 13, fontWeight: 600, color: "text.secondary", mt: "6px !important" },
+        "& .MuiStepLabel-label.Mui-completed": { color: "text.primary" },
+        "& .step-current .MuiStepLabel-label": { color: "primary.main" },
+        "& .step-current .MuiStepLabel-label::after": { content: '""', display: "block", height: 3, borderRadius: 2, bgcolor: "primary.main", mt: 0.75, mx: "auto", width: "70%" },
       }}
     >
-      <Box
-        component="span"
-        sx={{
-          width: 20,
-          height: 20,
-          borderRadius: "50%",
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontSize: 11,
-          color: ok || current ? "#fff" : "text.secondary",
-          backgroundColor: ok ? "success.main" : current ? "primary.main" : "grey.100",
-        }}
-      >
-        {ok ? <IconCheck size={12} /> : n}
-      </Box>
-      {label}
-    </ButtonBase>
+      {steps.map((x) => (
+        <Step key={x.key} completed={x.done} className={x.current ? "step-current" : undefined}>
+          <StepButton onClick={x.onClick} disabled={!x.onClick} disableRipple>
+            {x.label}
+            {x.optional && (
+              <Box component="span" sx={{ fontSize: 11, fontWeight: 500, color: "text.secondary" }}>
+                {" "}
+                (optional)
+              </Box>
+            )}
+          </StepButton>
+        </Step>
+      ))}
+    </Stepper>
   );
-
-  const pills =
-    step === "form"
-      ? SECTIONS.map((s, i) =>
-          pill(
-            s.key,
-            <>
-              {s.label}
-              {"optional" in s && s.optional && (
-                <Box component="span" sx={{ fontSize: 11, fontWeight: 500, color: "text.secondary" }}>
-                  optional
-                </Box>
-              )}
-            </>,
-            done[s.key],
-            i + 1,
-            () => goTo(s.key),
-          ),
-        )
-      : [pill("back", "Survey details", true, 1, () => setStep("form")), pill("pd", "Check property detail", false, 2, undefined, true)];
 
   return (
     <Dialog
@@ -774,27 +799,37 @@ const SurveyForm: React.FC<{
       maxWidth="md"
       slotProps={{ paper: { sx: { height: mobile ? "100%" : "92vh", backgroundColor: "#f9f9f9", borderRadius: mobile ? 0 : 3 } } }}
     >
-      {/* header: title + progress */}
-      <Box sx={{ px: { xs: 2, sm: 3 }, pt: 2, pb: 1.5, backgroundColor: "background.paper", borderBottom: "1px solid", borderColor: "grey.200" }}>
-        <Stack direction="row" alignItems="center" spacing={1}>
+      {/* header: icon, title and the step bar */}
+      <Box sx={{ px: { xs: 2, sm: 3 }, pt: 2, pb: 1, backgroundColor: "background.paper", borderBottom: "1px solid", borderColor: "grey.200" }}>
+        <Stack direction="row" alignItems="center" spacing={1.5}>
           {step === "pd" && (
             <IconButton size="small" onClick={() => setStep("form")} aria-label="Back to the form">
               <IconChevronLeft size={20} />
             </IconButton>
           )}
-          <Typography fontSize={19} fontWeight={700} flex={1} noWrap>
-            {isEdit ? `Edit survey · ${form.reference}` : "Create survey"}
-          </Typography>
+          <Box sx={{ width: 44, height: 44, borderRadius: 2, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "primary.main", backgroundColor: "primary.light" }}>
+            <IconClipboardCheck size={24} />
+          </Box>
+          <Box flex={1} minWidth={0}>
+            <Typography fontSize={19} fontWeight={700} noWrap>
+              {isEdit ? `Edit Survey · ${form.reference}` : "Create Survey"}
+            </Typography>
+            <Typography variant="body2" color="textSecondary" noWrap>
+              {step === "pd" ? "Check the details AI read from the PDF" : isEdit ? "Change the survey details" : "Build a survey in just a few steps"}
+            </Typography>
+          </Box>
           <IconButton onClick={onClose} aria-label="Close">
             <IconX size={20} />
           </IconButton>
         </Stack>
-        <Stack direction="row" spacing={1} mt={1.5} sx={{ overflowX: "auto", pb: 0.25 }}>
-          {pills}
-        </Stack>
+        {stepBar}
       </Box>
 
-      <DialogContent ref={scrollRef} sx={{ px: { xs: 2, sm: 3 }, py: 2.5 }}>
+      <DialogContent
+        ref={(el: HTMLDivElement | null) => {
+          scrollRef.current = el;
+          setScrollEl(el);
+        }} sx={{ px: { xs: 2, sm: 3 }, py: 2.5 }}>
         {loading ? (
           <Box sx={{ py: 8, textAlign: "center" }}>
             <CircularProgress size={28} />
