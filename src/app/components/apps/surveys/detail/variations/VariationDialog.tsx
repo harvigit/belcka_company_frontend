@@ -162,6 +162,19 @@ const VariationDialog: React.FC<{
     }
   };
   const base = `surveys/${surveyId}/variations/${voId}`;
+  // Deleting a draft: the variation is gone, so do not load it again (that showed "Variation not found."); refresh the page and close.
+  const removeDraft = async () => {
+    setBusy(true);
+    try {
+      const res = await api.delete(base);
+      toast.success(res.data.message);
+      onChanged();
+      onClose();
+    } catch (e) {
+      toast.error(apiMessage(e, "Could not delete the draft."));
+      setBusy(false);
+    }
+  };
   const recall = () => run(() => api.post(`${base}/recall`), "Could not recall the variation.");
   const confirmAll = () => run(() => api.post(`${base}/confirm-all`), "Could not confirm the prices.");
 
@@ -804,9 +817,7 @@ const VariationDialog: React.FC<{
         confirmColor="error"
         busy={busy}
         onClose={() => setSub(null)}
-        onConfirm={async () => {
-          if (await run(() => api.delete(base), "Could not delete the draft.")) onClose();
-        }}
+        onConfirm={removeDraft}
         message={
           <>
             Delete{" "}
