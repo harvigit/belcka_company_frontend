@@ -77,6 +77,7 @@ import {useVehicleEditor} from '../hooks/useVehicleEditor';
 import FleetNav, {FLEET_PAGE_SX} from '../shared/fleet-nav';
 import {CARD_TONE, StatCard} from '../shared/common';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
+import DateInput from '../shared/date-input';
 import {buildActions} from '../lib/actions';
 import dayjs from 'dayjs';
 
@@ -736,20 +737,21 @@ const VehicleList: React.FC = () => {
                         </CustomTextField>
                         {period === 'custom' && (
                             <>
-                                <CustomTextField
-                                    type="date"
+                                <DateInput
                                     size="small"
                                     value={custom.from}
-                                    onChange={(e: any) => setCustom((c) => ({...c, from: e.target.value}))}
-                                    slotProps={{htmlInput: {max: custom.to || today, 'aria-label': 'From'}}}
+                                    onChange={(v) => setCustom((c) => ({...c, from: v}))}
+                                    max={custom.to || today}
+                                    ariaLabel="From"
                                 />
                                 <Typography color="textSecondary">to</Typography>
-                                <CustomTextField
-                                    type="date"
+                                <DateInput
                                     size="small"
                                     value={custom.to}
-                                    onChange={(e: any) => setCustom((c) => ({...c, to: e.target.value}))}
-                                    slotProps={{htmlInput: {min: custom.from, max: today, 'aria-label': 'To'}}}
+                                    onChange={(v) => setCustom((c) => ({...c, to: v}))}
+                                    min={custom.from || undefined}
+                                    max={today}
+                                    ariaLabel="To"
                                 />
                             </>
                         )}

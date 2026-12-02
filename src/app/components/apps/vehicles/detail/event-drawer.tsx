@@ -5,6 +5,7 @@ import {IconPhoto, IconUpload} from '@tabler/icons-react';
 import dayjs from 'dayjs';
 import toast from 'react-hot-toast';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
+import DateInput from '../shared/date-input';
 import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
 import {EventKind, EVENT_KINDS, FLEET_RULES, formatMiles, StationPlace, Vehicle, VehicleEvent} from '../lib/types';
@@ -305,14 +306,13 @@ const EventDrawer: React.FC<EventDrawerProps> = ({kind: newKind, editing, vehicl
             <Stack direction="row" spacing={2}>
                 <Box flex={1}>
                     <FormField label="Date *">
-                        <CustomTextField
-                            type="date"
+                        <DateInput
                             value={form.date}
-                            onChange={(e: any) => set('date', e.target.value)}
+                            onChange={(v) => set('date', v)}
                             fullWidth
                             error={!!errors.date}
                             helperText={errors.date}
-                            slotProps={{htmlInput: {max: dayjs().format('YYYY-MM-DD')}}}
+                            max={dayjs().format('YYYY-MM-DD')}
                         />
                     </FormField>
                 </Box>

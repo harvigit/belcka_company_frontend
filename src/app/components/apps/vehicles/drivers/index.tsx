@@ -36,6 +36,7 @@ import {useSession} from 'next-auth/react';
 import {User} from 'next-auth';
 import TablePaginationFooter from '@/app/components/common/TablePaginationFooter';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
+import DateInput from '../shared/date-input';
 import InventoryTable from '../../inventory-new/shared/InventoryTable';
 import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
@@ -717,24 +718,22 @@ const LicenceDrawer: React.FC<{
             <Stack direction="row" spacing={2}>
                 <Box flex={1}>
                     <FormField label="Checked on *">
-                        <CustomTextField
-                            type="date"
+                        <DateInput
                             fullWidth
                             value={form.checked_on}
-                            onChange={(e: any) => setForm((f) => ({...f, checked_on: e.target.value}))}
+                            onChange={(v) => setForm((f) => ({...f, checked_on: v}))}
                             error={!!errors.checked_on}
                             helperText={errors.checked_on}
-                            slotProps={{htmlInput: {max: today}}}
+                            max={today}
                         />
                     </FormField>
                 </Box>
                 <Box flex={1}>
                     <FormField label="Valid until *">
-                        <CustomTextField
-                            type="date"
+                        <DateInput
                             fullWidth
                             value={form.valid_until}
-                            onChange={(e: any) => setForm((f) => ({...f, valid_until: e.target.value}))}
+                            onChange={(v) => setForm((f) => ({...f, valid_until: v}))}
                             error={!!errors.valid_until}
                             helperText={errors.valid_until}
                         />

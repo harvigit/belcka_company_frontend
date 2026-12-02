@@ -4,6 +4,7 @@ import {Alert, Box, Button, Chip, IconButton, MenuItem, Stack, Tooltip, Typograp
 import {IconFileText, IconPlus, IconTrash} from '@tabler/icons-react';
 import toast from 'react-hot-toast';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
+import DateInput from '../shared/date-input';
 import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
 import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
@@ -211,20 +212,18 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({vehicle, documents, readOnly
                 <Stack direction="row" spacing={2}>
                     <Box flex={1}>
                         <FormField label="Date on the document">
-                            <CustomTextField
-                                type="date"
+                            <DateInput
                                 value={form.date}
-                                onChange={(e: any) => setForm((f) => ({...f, date: e.target.value}))}
+                                onChange={(v) => setForm((f) => ({...f, date: v}))}
                                 fullWidth
                             />
                         </FormField>
                     </Box>
                     <Box flex={1}>
                         <FormField label="Expires on" hint="Optional">
-                            <CustomTextField
-                                type="date"
+                            <DateInput
                                 value={form.expires_on}
-                                onChange={(e: any) => setForm((f) => ({...f, expires_on: e.target.value}))}
+                                onChange={(v) => setForm((f) => ({...f, expires_on: v}))}
                                 fullWidth
                             />
                         </FormField>

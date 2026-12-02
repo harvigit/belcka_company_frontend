@@ -4,6 +4,7 @@ import {Box, MenuItem, Stack, Typography} from '@mui/material';
 import dayjs from 'dayjs';
 import toast from 'react-hot-toast';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
+import DateInput from './date-input';
 import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
 import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
@@ -152,20 +153,18 @@ export const PermitDrawer: React.FC<{
             <Stack direction="row" spacing={2}>
                 <Box flex={1}>
                     <FormField label="Valid from *">
-                        <CustomTextField
-                            type="date"
+                        <DateInput
                             value={form.valid_from}
-                            onChange={(e: any) => setForm((f) => ({...f, valid_from: e.target.value}))}
+                            onChange={(v) => setForm((f) => ({...f, valid_from: v}))}
                             fullWidth
                         />
                     </FormField>
                 </Box>
                 <Box flex={1}>
                     <FormField label="Valid until *">
-                        <CustomTextField
-                            type="date"
+                        <DateInput
                             value={form.valid_until}
-                            onChange={(e: any) => setForm((f) => ({...f, valid_until: e.target.value}))}
+                            onChange={(v) => setForm((f) => ({...f, valid_until: v}))}
                             fullWidth
                             error={!!errors.valid_until}
                             helperText={errors.valid_until}

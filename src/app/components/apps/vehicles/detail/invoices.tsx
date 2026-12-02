@@ -5,6 +5,7 @@ import {IconFileText, IconPaperclip, IconPlus} from '@tabler/icons-react';
 import dayjs from 'dayjs';
 import toast from 'react-hot-toast';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
+import DateInput from '../shared/date-input';
 import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
 import {
@@ -250,11 +251,10 @@ const InvoicesTab: React.FC<InvoicesTabProps> = ({vehicle, events, readOnly, onA
                     </Box>
                     <Box flex={1}>
                         <FormField label="Date *">
-                            <CustomTextField
-                                type="date"
+                            <DateInput
                                 fullWidth
                                 value={form.date}
-                                onChange={(e: any) => setForm((f) => ({...f, date: e.target.value}))}
+                                onChange={(v) => setForm((f) => ({...f, date: v}))}
                                 error={!!errors.date}
                                 helperText={errors.date}
                             />

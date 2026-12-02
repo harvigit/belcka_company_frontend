@@ -44,6 +44,7 @@ import {useRouter} from 'next/navigation';
 import {useSession} from 'next-auth/react';
 import {User} from 'next-auth';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
+import DateInput from '../shared/date-input';
 import IOSSwitch from '@/app/components/common/IOSSwitch';
 import {GOOGLE_MAPS_SHARED_LOADER_OPTIONS} from '@/utils/googleMaps';
 import ChecklistDialog from '../shared/checklist-dialog';
@@ -417,12 +418,11 @@ const MapPage: React.FC = () => {
                             <Box p={2}>
                                 <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1.5}>
                                     <Typography fontWeight={700}>Stops</Typography>
-                                    <CustomTextField
-                                        type="date"
+                                    <DateInput
                                         size="small"
                                         value={day}
-                                        onChange={(e: any) => e.target.value && setDay(e.target.value)}
-                                        slotProps={{htmlInput: {max: dayjs().format('YYYY-MM-DD')}}}
+                                        onChange={(v) => v && setDay(v)}
+                                        max={dayjs().format('YYYY-MM-DD')}
                                     />
                                 </Stack>
                                 {stops.length === 0 ? (
