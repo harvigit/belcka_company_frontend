@@ -2,24 +2,21 @@
 import React, {useState} from 'react';
 import {Box, Button, Chip, Divider, Grid, Link, Paper, Stack, Typography} from '@mui/material';
 import {IconCarCrash, IconEdit, IconGauge, IconMapPin, IconUserPlus} from '@tabler/icons-react';
-import dayjs from 'dayjs';
 import toast from 'react-hot-toast';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
 import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
 import {DriverName} from '../shared';
 import {
-    countsAsCost,
     DUE_CHIP,
     dueItems,
     formatDate,
     formatMiles,
     fuelLabel,
-    fuelUse,
     money,
     typeLabel,
     Vehicle,
-    VehicleEvent,
+    VehicleOverview,
 } from '../lib/types';
 import {RecordTable, Section, StatTile, toneAt} from '../shared/common';
 import ParkingDialog from './parking-dialog';
@@ -39,7 +36,8 @@ const Row: React.FC<{label: string; value?: React.ReactNode}> = ({label, value})
 
 interface OverviewProps {
     vehicle: Vehicle;
-    events: VehicleEvent[];
+    // Overview numbers worked out by the API (vehicles/get with an id)
+    stats: VehicleOverview | null;
     readOnly: boolean;
     onAssign: () => void;
     onEdit: () => void;
@@ -50,7 +48,7 @@ interface OverviewProps {
 
 const Overview: React.FC<OverviewProps> = ({
     vehicle,
-    events,
+    stats,
     readOnly,
     onAssign,
     onEdit,
@@ -63,20 +61,6 @@ const Overview: React.FC<OverviewProps> = ({
     const [details, setDetails] = useState<DetailsForm>({});
     const [vinError, setVinError] = useState('');
 
-    // Miles since N days ago: from the last reading before that day (or the first one) to now.
-    const readings = events
-        .filter((e) => e.mileage)
-        .sort((a, b) => a.date.localeCompare(b.date) || (a.mileage ?? 0) - (b.mileage ?? 0));
-    const milesSince = (days: number) => {
-        const from = dayjs().subtract(days, 'day').format('YYYY-MM-DD');
-        const base = [...readings].reverse().find((e) => e.date < from) ?? readings[0];
-        return base ? Math.max(0, vehicle.mileage - (base.mileage ?? 0)) : 0;
-    };
-    const yearStart = dayjs().startOf('year').format('YYYY-MM-DD');
-    const costThisYear = events
-        .filter((e) => e.date >= yearStart && countsAsCost(e))
-        .reduce((s, e) => s + (e.cost ?? 0), 0);
-    const mpg = fuelUse(events).mpg;
     const due = dueItems(vehicle);
     const parking = vehicle.parking;
     const hasPosition = typeof parking?.lat === 'number' && typeof parking?.lng === 'number';
@@ -176,11 +160,11 @@ const Overview: React.FC<OverviewProps> = ({
                 </>
             ) : undefined,
         },
-        {label: 'Last 30 days', value: formatMiles(milesSince(30))},
-        {label: 'Last 12 months', value: formatMiles(milesSince(365))},
-        {label: 'Fuel use', value: mpg ? `${mpg.toFixed(1)} mpg` : '-'},
+        {label: 'Last 30 days', value: formatMiles(stats?.miles_30_days ?? 0)},
+        {label: 'Last 12 months', value: formatMiles(stats?.miles_12_months ?? 0)},
+        {label: 'Fuel use', value: stats?.mpg ? `${stats.mpg.toFixed(1)} mpg` : '-'},
         {label: 'Fuel', value: fuelLabel(vehicle.fuel_type)},
-        {label: 'Costs this year', value: money(costThisYear)},
+        {label: 'Costs this year', value: money(stats?.costs_this_year ?? 0)},
     ];
 
     return (

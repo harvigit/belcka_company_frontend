@@ -1,5 +1,5 @@
 'use client';
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
     Box,
     Chip,
@@ -25,22 +25,38 @@ import {useRouter} from 'next/navigation';
 import {useSession} from 'next-auth/react';
 import {User} from 'next-auth';
 import TablePaginationFooter from '@/app/components/common/TablePaginationFooter';
+import api from '@/utils/axios';
 import InventoryTable from '../../inventory-new/shared/InventoryTable';
 import FilterButton from '../../inventory-new/shared/FilterButton';
 import FleetNav, {FLEET_PAGE_SX} from '../shared/fleet-nav';
 import {DriverName, NoCompany, RegPlate} from '../shared';
 import {Activity, ACTIVITY_AREA, ActivityArea} from '../lib/types';
-import {useVehicles} from '../hooks/useVehicles';
+import {vehicleDetailUrl} from '../lib/detail-link';
 
 type Period = '7' | '30' | 'all';
 
 const ActivityPage: React.FC = () => {
     const router = useRouter();
     const session = useSession();
-    const user = session.data?.user as User & {company_id?: number | null; name?: string | null};
-    const store = useVehicles(user?.company_id, user?.name || 'You');
-    const {vehicles, loading} = store;
-    const byId = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
+    const user = session.data?.user as User & {company_id?: number | null};
+    const companyId = user?.company_id;
+
+    const [activities, setActivities] = useState<Activity[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        if (!companyId) return;
+        let cancelled = false;
+        setLoading(true);
+        // the API's message is already shown
+        api.get('vehicles/activities/get')
+            .then((res) => !cancelled && setActivities(res.data?.info ?? []))
+            .catch(() => undefined)
+            .finally(() => !cancelled && setLoading(false));
+        return () => {
+            cancelled = true;
+        };
+    }, [companyId]);
 
     const [period, setPeriod] = useState<Period>('30');
     const [search, setSearch] = useState('');
@@ -51,22 +67,28 @@ const ActivityPage: React.FC = () => {
     const from = period === 'all' ? '' : dayjs().subtract(Number(period), 'day').toISOString();
     const rows = useMemo(() => {
         const term = search.trim().toLowerCase();
-        return [...store.activities]
+        return [...activities]
             .filter((a) => {
                 if (from && a.at < from) return false;
                 if (filters.area && a.area !== filters.area) return false;
                 if (filters.by && a.by !== filters.by) return false;
                 if (filters.vehicle && String(a.vehicle_id) !== filters.vehicle) return false;
                 if (!term) return true;
-                return [a.action, a.detail, a.by, byId.get(a.vehicle_id ?? -1)?.registration ?? '']
+                return [a.action, a.detail, a.by, a.registration ?? '']
                     .join(' ')
                     .toLowerCase()
                     .includes(term);
             })
             .sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id);
-    }, [store.activities, from, filters, search, byId]);
+    }, [activities, from, filters, search]);
 
-    const people = [...new Set(store.activities.map((a) => a.by))].sort();
+    const people = [...new Set(activities.map((a) => a.by))].sort();
+    // the vehicles in the log, for the Vehicle filter
+    const vehicleOptions = [
+        ...new Map(
+            activities.filter((a) => a.vehicle_id).map((a) => [a.vehicle_id as number, a.registration ?? '']),
+        ).entries(),
+    ].map(([id, registration]) => ({value: String(id), label: registration}));
     const activeFilters = Object.values(filters).filter(Boolean).length;
 
     const columnHelper = createColumnHelper<Activity>();
@@ -99,14 +121,14 @@ const ActivityPage: React.FC = () => {
                 </Box>
             ),
         }),
-        columnHelper.accessor((a) => byId.get(a.vehicle_id ?? -1)?.registration ?? '', {
+        columnHelper.accessor((a) => a.registration ?? '', {
             id: 'vehicle',
             header: 'Vehicle',
             cell: ({row}) => {
-                const v = row.original.vehicle_id ? byId.get(row.original.vehicle_id) : undefined;
-                return v ? (
+                const registration = row.original.vehicle_id ? row.original.registration : undefined;
+                return registration ? (
                     <Box sx={{pl: 1}}>
-                        <RegPlate registration={v.registration} />
+                        <RegPlate registration={registration} />
                     </Box>
                 ) : (
                     <Typography className="f-14" color="textSecondary" sx={{pl: 1}}>
@@ -137,11 +159,11 @@ const ActivityPage: React.FC = () => {
         autoResetPageIndex: true,
     });
 
-    if (store.noCompany) return <NoCompany />;
+    if (companyId === null) return <NoCompany />;
 
     return (
         <Box sx={FLEET_PAGE_SX}>
-            <FleetNav data={store} />
+            <FleetNav />
 
             <Box px={2} pt={2}>
                 <Typography variant="h5" fontWeight={700}>
@@ -186,7 +208,7 @@ const ActivityPage: React.FC = () => {
                             {
                                 key: 'vehicle',
                                 label: 'Vehicle',
-                                options: vehicles.map((v) => ({value: String(v.id), label: v.registration})),
+                                options: vehicleOptions,
                             },
                         ]}
                     />
@@ -219,11 +241,11 @@ const ActivityPage: React.FC = () => {
                 <Stack alignItems="center" spacing={1} py={6}>
                     <Typography variant="h6">No activity</Typography>
                     <Typography color="textSecondary">
-                        {store.activities.length
+                        {activities.length
                             ? 'Nothing matches this period, search or filter.'
                             : 'Changes in Vehicles appear here as people make them.'}
                     </Typography>
-                    {period !== 'all' && store.activities.length > 0 && (
+                    {period !== 'all' && activities.length > 0 && (
                         <Chip
                             label="Show all time"
                             color="primary"
@@ -238,7 +260,7 @@ const ActivityPage: React.FC = () => {
                         table={table}
                         loading={loading}
                         rowCount={rows.length}
-                        onRowClick={(a: Activity) => a.vehicle_id && router.push(`/apps/vehicles/${a.vehicle_id}`)}
+                        onRowClick={(a: Activity) => a.vehicle_id && router.push(vehicleDetailUrl(a.vehicle_id))}
                     />
                     <Divider />
                     <TablePaginationFooter table={table} totalRows={rows.length} />

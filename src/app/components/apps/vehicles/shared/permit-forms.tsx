@@ -9,7 +9,7 @@ import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
 import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
 import {ParkingPermit, Vehicle} from '../lib/types';
-import {NewPermit} from '../hooks/useVehicles';
+import {NewPermit} from '../lib/requests';
 
 const blank = (vehicleId: number | null) => ({
     vehicle_id: vehicleId ? String(vehicleId) : '',

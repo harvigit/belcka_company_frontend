@@ -9,7 +9,7 @@ import DateInput from '../shared/date-input';
 import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
 import {EventKind, EVENT_KINDS, FLEET_RULES, formatMiles, StationPlace, Vehicle, VehicleEvent} from '../lib/types';
-import {NewEvent} from '../hooks/useVehicles';
+import {NewEvent} from '../lib/requests';
 import StationField from './station-field';
 
 interface FormState {
@@ -138,7 +138,6 @@ interface EventDrawerProps {
     // the record being changed; empty when adding a new one
     editing?: VehicleEvent | null;
     vehicle: Vehicle;
-    events: VehicleEvent[];
     onClose: () => void;
     onSave: (event: NewEvent) => Promise<void>;
 }

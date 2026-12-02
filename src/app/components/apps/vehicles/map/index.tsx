@@ -1,5 +1,5 @@
 'use client';
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
     Alert,
     Box,
@@ -43,6 +43,7 @@ import relativeTime from 'dayjs/plugin/relativeTime';
 import {useRouter} from 'next/navigation';
 import {useSession} from 'next-auth/react';
 import {User} from 'next-auth';
+import api from '@/utils/axios';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
 import DateInput from '../shared/date-input';
 import IOSSwitch from '@/app/components/common/IOSSwitch';
@@ -50,11 +51,18 @@ import {GOOGLE_MAPS_SHARED_LOADER_OPTIONS} from '@/utils/googleMaps';
 import ChecklistDialog from '../shared/checklist-dialog';
 import FleetNav, {FLEET_PAGE_SX} from '../shared/fleet-nav';
 import {DriverName, NoCompany, PersonInline, RegPlate} from '../shared';
-import {DriverLocation, FleetPlace, LOCATION_KIND, LocationKind, PLACE_KIND} from '../lib/types';
+import {
+    DailyChecklist,
+    DriverLocation,
+    FleetPlace,
+    LOCATION_KIND,
+    LocationKind,
+    PLACE_KIND,
+} from '../lib/types';
 import {PlaceBadge, PlaceDialog, PlaceDraft, PlacePin} from './places';
 import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
 import toast from 'react-hot-toast';
-import {useVehicles} from '../hooks/useVehicles';
+import {vehicleDetailUrl} from '../lib/detail-link';
 
 dayjs.extend(relativeTime);
 
@@ -180,9 +188,13 @@ const DASHED: google.maps.PolylineOptions = {
 const MapPage: React.FC = () => {
     const router = useRouter();
     const session = useSession();
-    const user = session.data?.user as User & {company_id?: number | null; name?: string | null};
-    const store = useVehicles(user?.company_id, user?.name || 'You');
-    const {vehicles} = store;
+    const user = session.data?.user as User & {company_id?: number | null};
+    const companyId = user?.company_id;
+    // last 30 days of driver positions (the API's default)
+    const [locations, setLocations] = useState<DriverLocation[]>([]);
+    const [places, setPlaces] = useState<FleetPlace[]>([]);
+    // read when a daily check point is opened
+    const [checklists, setChecklists] = useState<DailyChecklist[]>([]);
     const {isLoaded, loadError} = useJsApiLoader({
         ...GOOGLE_MAPS_SHARED_LOADER_OPTIONS,
         googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY || '',
@@ -201,20 +213,49 @@ const MapPage: React.FC = () => {
     const [openPlace, setOpenPlace] = useState<number | null>(null);
     const [toRemove, setToRemove] = useState<FleetPlace | null>(null);
 
+    const loadPlaces = useCallback(async () => {
+        if (!companyId) return;
+        try {
+            const res = await api.get('vehicles/places/get');
+            setPlaces(res.data?.info ?? []);
+        } catch {
+            // the API's message is already shown
+        }
+    }, [companyId]);
+
+    // positions and places
+    useEffect(() => {
+        if (!companyId) return;
+        api.get('vehicles/locations/get')
+            .then((res) => setLocations(res.data?.info ?? []))
+            .catch(() => undefined);
+        loadPlaces();
+    }, [companyId, loadPlaces]);
+
+    const addPlace = async (place: Omit<FleetPlace, 'id' | 'created_by' | 'created_at'>) => {
+        await api.post('vehicles/places/create', place);
+        await loadPlaces();
+    };
+
+    const removePlace = async (id: number) => {
+        await api.post('vehicles/places/delete', {id});
+        await loadPlaces();
+    };
+
     const latest = useMemo(() => {
         const byDriver = new Map<number, DriverLocation>();
-        [...store.locations].sort((a, b) => a.at.localeCompare(b.at)).forEach((p) => byDriver.set(p.driver_id, p));
+        [...locations].sort((a, b) => a.at.localeCompare(b.at)).forEach((p) => byDriver.set(p.driver_id, p));
         return [...byDriver.values()].sort((a, b) => b.at.localeCompare(a.at));
-    }, [store.locations]);
+    }, [locations]);
 
     const stops = useMemo(
         () =>
             driverId === null
                 ? []
-                : store.locations
+                : locations
                       .filter((p) => p.driver_id === driverId && dayjs(p.at).format('YYYY-MM-DD') === day)
                       .sort((a, b) => a.at.localeCompare(b.at)),
-        [store.locations, driverId, day],
+        [locations, driverId, day],
     );
 
     const shown = driverId === null ? latest : stops;
@@ -236,13 +277,27 @@ const MapPage: React.FC = () => {
         map.fitBounds(bounds, 80);
     }, [map, isLoaded, shown]);
 
-    const plate = (id: number | null) => vehicles.find((v) => v.id === id)?.registration;
+    const plate = (p: DriverLocation) => (p.vehicle_id && p.registration) || undefined;
     const selected = latest.find((p) => p.driver_id === driverId);
-    const checklist = store.checklists.find((c) => c.id === checklistId) ?? null;
+    const checklist = checklists.find((c) => c.id === checklistId) ?? null;
 
     const openRecord = (p: DriverLocation) => {
         if (p.kind === 'daily_check' && p.checklist_id) {
-            setChecklistId(p.checklist_id);
+            const id = p.checklist_id;
+            setChecklistId(id);
+            if (checklists.some((c) => c.id === id)) return;
+            // the vehicle's checklists from the day of the check; the dialog opens once it is read
+            api.get('vehicles/defects/get', {
+                params: {
+                    vehicle_id: p.vehicle_id ?? undefined,
+                    from: dayjs(p.at).subtract(1, 'day').format('YYYY-MM-DD'),
+                },
+            })
+                .then((res) => {
+                    const read: DailyChecklist[] = res.data?.info?.checklists ?? [];
+                    setChecklists((list) => [...list.filter((c) => !read.some((r) => r.id === c.id)), ...read]);
+                })
+                .catch(() => undefined);
             return;
         }
         if (p.kind === 'accident' && p.defect_id) {
@@ -255,7 +310,7 @@ const MapPage: React.FC = () => {
         }
         if (p.vehicle_id) {
             const tab = VEHICLE_TAB[p.kind];
-            router.push(`/apps/vehicles/${p.vehicle_id}${tab ? `?tab=${tab}` : ''}`);
+            router.push(vehicleDetailUrl(p.vehicle_id, tab));
         }
     };
 
@@ -273,16 +328,15 @@ const MapPage: React.FC = () => {
             }
         });
     };
-    const places = store.places;
     const placeKinds = [...new Set(places.map((p) => p.kind))];
 
     const describe = (p: DriverLocation) => `${LOCATION_KIND[p.kind].label}${p.action ? ` · ${p.action}` : ''}`;
 
-    if (store.noCompany) return <NoCompany />;
+    if (companyId === null) return <NoCompany />;
 
     return (
         <Box sx={FLEET_PAGE_SX}>
-            <FleetNav data={store} />
+            <FleetNav />
 
             <Stack
                 direction={{xs: 'column', md: 'row'}}
@@ -397,8 +451,8 @@ const MapPage: React.FC = () => {
                                         <Stack spacing={0.75} width="100%">
                                             <Stack direction="row" justifyContent="space-between" alignItems="center">
                                                 <DriverName name={p.driver_name} image={p.driver_image} />
-                                                {plate(p.vehicle_id) && (
-                                                    <RegPlate registration={plate(p.vehicle_id) as string} />
+                                                {plate(p) && (
+                                                    <RegPlate registration={plate(p) as string} />
                                                 )}
                                             </Stack>
                                             <Stack direction="row" spacing={1} alignItems="center">
@@ -615,7 +669,7 @@ const MapPage: React.FC = () => {
                                             point={p}
                                             label={
                                                 driverId === null
-                                                    ? (plate(p.vehicle_id) ?? p.driver_name)
+                                                    ? (plate(p) ?? p.driver_name)
                                                     : String(i + 1)
                                             }
                                             active={openPoint === p.id}
@@ -658,7 +712,7 @@ const MapPage: React.FC = () => {
                                                 )}
                                                 <Typography variant="body2" color="textSecondary" lineHeight={1.4}>
                                                     <PersonInline name={p.driver_name} image={p.driver_image} />
-                                                    {plate(p.vehicle_id) ? ` · ${plate(p.vehicle_id)}` : ''}
+                                                    {plate(p) ? ` · ${plate(p)}` : ''}
                                                 </Typography>
                                                 <Typography variant="caption" color="textSecondary" display="block">
                                                     {p.place} · {dayjs(p.at).format('DD/MM/YYYY HH:mm')}
@@ -849,11 +903,11 @@ const MapPage: React.FC = () => {
 
             <ChecklistDialog
                 checklist={checklist}
-                vehicle={vehicles.find((v) => v.id === checklist?.vehicle_id) ?? null}
+                vehicle={checklist ? {registration: checklist.registration ?? ''} : null}
                 onClose={() => setChecklistId(null)}
             />
 
-            <PlaceDialog draft={draft} onClose={() => setDraft(null)} onSave={store.addPlace} />
+            <PlaceDialog draft={draft} onClose={() => setDraft(null)} onSave={addPlace} />
 
             <ConfirmDialog
                 open={!!toRemove}
@@ -863,7 +917,7 @@ const MapPage: React.FC = () => {
                 onClose={() => setToRemove(null)}
                 onConfirm={async () => {
                     if (!toRemove) return;
-                    await store.removePlace(toRemove.id);
+                    await removePlace(toRemove.id);
                     toast.success(`${toRemove.name} removed.`);
                     setOpenPlace(null);
                     setToRemove(null);

@@ -4,8 +4,7 @@ import {Autocomplete, Avatar, Box, Chip, Stack, Typography} from '@mui/material'
 import PhotoViewer, {fileNameOf, SafeImage} from './photo-viewer';
 import {IconCamera} from '@tabler/icons-react';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
-import {DUE_CHIP, DueItem, formatDate} from '../lib/types';
-import {DriverOption} from '../hooks/useVehicles';
+import {DriverOption, DUE_CHIP, DueItem, formatDate} from '../lib/types';
 
 // A neutral plate chip: theme colours with a slim accent band, so it reads as a plate without a loud yellow.
 export const RegPlate: React.FC<{registration: string; size?: 'small' | 'medium'}> = ({

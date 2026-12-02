@@ -7,11 +7,10 @@ import VehicleDetail from "@/app/components/apps/vehicles/detail";
 
 const VehicleDetailPage = () => {
   const params = useParams<{ id: string }>();
-  const vehicleId = Number(params?.id);
 
   return (
     <PageContainer title="Vehicle" description="Vehicle details and history">
-      <VehicleDetail vehicleId={vehicleId} />
+      <VehicleDetail vehicleId={Number(params?.id)} />
     </PageContainer>
   );
 };

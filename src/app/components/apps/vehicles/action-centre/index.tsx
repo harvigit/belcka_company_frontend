@@ -1,5 +1,5 @@
 'use client';
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
     Box,
     Button,
@@ -36,25 +36,32 @@ import {useRouter} from 'next/navigation';
 import {useSession} from 'next-auth/react';
 import {User} from 'next-auth';
 import TablePaginationFooter from '@/app/components/common/TablePaginationFooter';
+import api from '@/utils/axios';
 import InventoryTable from '../../inventory-new/shared/InventoryTable';
 import FleetNav, {FLEET_PAGE_SX} from '../shared/fleet-nav';
-import {ACTION_CATEGORY, ActionRow, buildActions, PRIORITY} from '../lib/actions';
+import {ACTION_CATEGORY, ActionRow, PRIORITY} from '../lib/actions';
 import {DefectReviewDrawer} from '../shared/defect-drawer';
 import ChecklistDialog from '../shared/checklist-dialog';
 import {CARD_TONE, RecordTable, StatCard} from '../shared/common';
 import {DriverName, NoCompany, PersonInline, RegPlate} from '../shared';
 import {
+    applyRules,
     checklistSafe,
+    DailyCheckItem,
     DailyChecklist,
     Defect,
     DEFECT_STATUS,
     defectItem,
+    DefectSeverity,
+    FleetSummary,
     formatDate,
     formatMiles,
     needsDailyCheck,
     SEVERITY,
+    Vehicle,
 } from '../lib/types';
-import {useVehicles} from '../hooks/useVehicles';
+import {updateVehicle} from '../lib/requests';
+import {vehicleDetailUrl} from '../lib/detail-link';
 
 type Focus = 'all' | 'urgent' | 'defects' | 'due' | 'approvals';
 type Section = 'queue' | 'checks' | 'register';
@@ -79,9 +86,8 @@ const FOCUS_MATCH: Record<Focus, (r: ActionRow) => boolean> = {
 const ActionCentre: React.FC = () => {
     const router = useRouter();
     const session = useSession();
-    const user = session.data?.user as User & {company_id?: number | null; name?: string | null};
-    const store = useVehicles(user?.company_id, user?.name || 'You');
-    const {vehicles, loading} = store;
+    const user = session.data?.user as User & {company_id?: number | null};
+    const companyId = user?.company_id;
 
     const [section, setSection] = useState<Section>('queue');
     const [focus, setFocus] = useState<Focus>('all');
@@ -102,20 +108,106 @@ const ActionCentre: React.FC = () => {
     }, []);
     const [registerFilter, setRegisterFilter] = useState<'open' | 'all'>('open');
 
-    const actions = useMemo(
-        () =>
-            buildActions({
-                vehicles,
-                events: store.events,
-                defects: store.defects,
-                permits: store.permits,
-                onboardings: store.onboardings,
-                licences: store.licences,
-                conflicts: store.conflicts,
-            }),
-        [vehicles, store.events, store.defects, store.permits, store.onboardings, store.licences, store.conflicts],
-    );
-    const byId = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
+    // the To do list, worked out by the API (vehicles/actions/get)
+    const [actions, setActions] = useState<ActionRow[]>([]);
+    const [loading, setLoading] = useState(true);
+    // tab counts come from the summary the tab bar reads
+    const [summary, setSummary] = useState<FleetSummary | null>(null);
+    const [navRefresh, setNavRefresh] = useState(0);
+    // read only when a section or the review drawer needs them
+    const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+    const [defects, setDefects] = useState<Defect[]>([]);
+    const [checklists, setChecklists] = useState<DailyChecklist[]>([]);
+    const [dailyChecks, setDailyChecks] = useState<DailyCheckItem[]>([]);
+
+    const loadActions = useCallback(async () => {
+        if (!companyId) return;
+        setLoading(true);
+        try {
+            const res = await api.get('vehicles/actions/get');
+            setActions(res.data?.info ?? []);
+        } catch {
+            // the API's message is already shown
+        } finally {
+            setLoading(false);
+        }
+    }, [companyId]);
+
+    // current vehicles, for the daily checks due today
+    const loadVehicles = useCallback(async () => {
+        if (!companyId) return;
+        try {
+            const res = await api.get('vehicles/get');
+            applyRules(res.data?.data?.rules);
+            setVehicles(res.data?.info ?? []);
+        } catch {
+            // the API's message is already shown
+        }
+    }, [companyId]);
+
+    // defects and the checklists of the last 90 days
+    const loadDefects = useCallback(async () => {
+        if (!companyId) return;
+        try {
+            const res = await api.get('vehicles/defects/get');
+            setDefects(res.data?.info?.defects ?? []);
+            setChecklists(res.data?.info?.checklists ?? []);
+        } catch {
+            // the API's message is already shown
+        }
+    }, [companyId]);
+
+    // which drivers have daily check items
+    const loadDailyChecks = useCallback(async () => {
+        if (!companyId) return;
+        try {
+            const res = await api.get('vehicles/settings/get');
+            setDailyChecks(res.data?.info?.daily_checks ?? []);
+        } catch {
+            // the API's message is already shown
+        }
+    }, [companyId]);
+
+    const showQueue = section === 'queue';
+    const showChecks = section === 'checks';
+    // the checks, the register, the review drawer and the checklist popup use defects and checklists
+    const needDefects = !showQueue || reviewId !== null || checklistId !== null;
+
+    useEffect(() => {
+        if (showQueue) loadActions();
+    }, [showQueue, loadActions]);
+
+    useEffect(() => {
+        if (!needDefects) return;
+        loadDefects();
+        loadVehicles();
+    }, [needDefects, loadDefects, loadVehicles]);
+
+    useEffect(() => {
+        if (showChecks) loadDailyChecks();
+    }, [showChecks, loadDailyChecks]);
+
+    // after a change: what is shown and the tab counts
+    const refresh = () => {
+        if (showQueue) loadActions();
+        if (needDefects) loadDefects();
+        setNavRefresh((n) => n + 1);
+    };
+
+    const updateDefect = async (
+        id: number,
+        patch: Pick<Defect, 'status' | 'owner' | 'resolution'> & {severity?: DefectSeverity},
+    ) => {
+        await api.post('vehicles/defects/update', {id, ...patch});
+        refresh();
+    };
+
+    const takeOffRoad = async (id: number) => {
+        await updateVehicle(id, {status: 'in_service'});
+        loadVehicles();
+        refresh();
+    };
+
     const urgent = actions.filter((a) => a.priority !== 'normal').length;
 
     const rows = useMemo(() => {
@@ -137,9 +229,7 @@ const ActionCentre: React.FC = () => {
         else if (a.target.kind === 'drivers') router.push('/apps/vehicles/drivers');
         else if (a.target.kind === 'conflicts') router.push('/apps/vehicles/road-costs?tab=conflicts');
         else
-            router.push(
-                `/apps/vehicles/${a.target.vehicleId}${a.target.tab === 'overview' ? '' : `?tab=${a.target.tab}`}`,
-            );
+            router.push(vehicleDetailUrl(a.target.vehicleId, a.target.tab));
     };
 
     const columnHelper = createColumnHelper<ActionRow>();
@@ -243,15 +333,15 @@ const ActionCentre: React.FC = () => {
 
     // Each driven company vehicle needs a daily check if its driver has check items.
     const today = dayjs().format('YYYY-MM-DD');
-    const needCheck = vehicles.filter((v) => needsDailyCheck(v, store.dailyChecks));
+    const needCheck = vehicles.filter((v) => needsDailyCheck(v, dailyChecks));
     const todaysChecks = new Map(
-        store.checklists.filter((c) => c.date === today).map((c) => [c.vehicle_id, c] as [number, DailyChecklist]),
+        checklists.filter((c) => c.date === today).map((c) => [c.vehicle_id, c] as [number, DailyChecklist]),
     );
-    const recentChecks = [...store.checklists]
+    const recentChecks = [...checklists]
         .filter((c) => c.date >= dayjs().subtract(14, 'day').format('YYYY-MM-DD'))
         .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
 
-    const register = [...store.defects]
+    const register = [...defects]
         .filter((d) => registerFilter === 'all' || d.status === 'open' || d.status === 'in_progress')
         .sort((a, b) => b.reported_at.localeCompare(a.reported_at) || b.id - a.id);
 
@@ -287,14 +377,14 @@ const ActionCentre: React.FC = () => {
         },
     ];
 
-    const reviewDefect = store.defects.find((d) => d.id === reviewId) ?? null;
-    const checklist = store.checklists.find((c) => c.id === checklistId) ?? null;
+    const reviewDefect = defects.find((d) => d.id === reviewId) ?? null;
+    const checklist = checklists.find((c) => c.id === checklistId) ?? null;
 
-    if (store.noCompany) return <NoCompany />;
+    if (companyId === null) return <NoCompany />;
 
     return (
         <Box sx={FLEET_PAGE_SX}>
-            <FleetNav data={store} />
+            <FleetNav refresh={navRefresh} onSummary={setSummary} />
 
             <Box px={2} pt={2}>
                 <Typography variant="h5" fontWeight={700}>
@@ -307,8 +397,11 @@ const ActionCentre: React.FC = () => {
             </Box>
 
             <Tabs value={section} onChange={(_, v: Section) => setSection(v)} sx={{px: 2, mt: 1}}>
-                <Tab value="queue" label={`To do (${actions.length})`} />
-                <Tab value="checks" label={`Daily checks (${todaysChecks.size}/${needCheck.length} today)`} />
+                <Tab value="queue" label={`To do (${summary?.actions ?? 0})`} />
+                <Tab
+                    value="checks"
+                    label={`Daily checks (${summary?.checks_done ?? 0}/${summary?.checks_needed ?? 0} today)`}
+                />
                 <Tab value="register" label="Defect register" />
             </Tabs>
             <Divider />
@@ -460,9 +553,7 @@ const ActionCentre: React.FC = () => {
                                 {header: 'Date', render: (c) => formatDate(c.date)},
                                 {
                                     header: 'Vehicle',
-                                    render: (c) => (
-                                        <RegPlate registration={byId.get(c.vehicle_id)?.registration ?? '-'} />
-                                    ),
+                                    render: (c) => <RegPlate registration={c.registration ?? '-'} />,
                                 },
                                 {
                                     header: 'Driver',
@@ -527,7 +618,7 @@ const ActionCentre: React.FC = () => {
                             },
                             {
                                 header: 'Vehicle',
-                                render: (d) => <RegPlate registration={byId.get(d.vehicle_id)?.registration ?? '-'} />,
+                                render: (d) => <RegPlate registration={d.registration ?? '-'} />,
                             },
                             {
                                 header: 'Defect / accident',
@@ -550,7 +641,7 @@ const ActionCentre: React.FC = () => {
                                     const n =
                                         d.type === 'accident'
                                             ? (d.photos?.length ?? 0)
-                                            : (defectItem(d, store.checklists)?.photos.length ?? 0);
+                                            : (defectItem(d, checklists)?.photos.length ?? 0);
                                     if (d.type === 'accident' && !n)
                                         return (
                                             <Typography variant="body2" color="textSecondary">
@@ -609,17 +700,26 @@ const ActionCentre: React.FC = () => {
 
             <DefectReviewDrawer
                 defect={reviewDefect}
-                vehicle={reviewDefect ? (byId.get(reviewDefect.vehicle_id) ?? null) : null}
-                checklists={store.checklists}
+                vehicle={
+                    reviewDefect
+                        ? {
+                              id: reviewDefect.vehicle_id,
+                              registration: reviewDefect.registration ?? '',
+                              make_model: reviewDefect.make_model ?? '',
+                              status: reviewDefect.vehicle_status,
+                          }
+                        : null
+                }
+                checklists={checklists}
                 onClose={() => setReviewId(null)}
-                onSave={store.updateDefect}
-                onTakeOffRoad={(id) => store.updateVehicle(id, {status: 'in_service'})}
-                onOpenVehicle={(id) => router.push(`/apps/vehicles/${id}`)}
+                onSave={updateDefect}
+                onTakeOffRoad={takeOffRoad}
+                onOpenVehicle={(id) => router.push(vehicleDetailUrl(id))}
                 onViewChecklist={(id) => setChecklistId(id)}
             />
             <ChecklistDialog
                 checklist={checklist}
-                vehicle={checklist ? (byId.get(checklist.vehicle_id) ?? null) : null}
+                vehicle={checklist ? {registration: checklist.registration ?? ''} : null}
                 onClose={() => setChecklistId(null)}
             />
         </Box>

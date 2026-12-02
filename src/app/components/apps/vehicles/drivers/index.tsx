@@ -1,5 +1,5 @@
 'use client';
-import React, {useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
     Alert,
     Box,
@@ -43,9 +43,14 @@ import FormField from '../../inventory-new/shared/FormField';
 import FleetNav, {FLEET_PAGE_SX} from '../shared/fleet-nav';
 import {CARD_TONE, RecordTable, StatCard} from '../shared/common';
 import {DriverName, DriverPicker, NoCompany, PersonInline, RegPlate} from '../shared';
+import api from '@/utils/axios';
 import {
+    applyRules,
     countsAsCost,
+    Defect,
     DriverLicence,
+    DriverLog,
+    DriverOption,
     FLEET_RULES,
     formatDate,
     formatMiles,
@@ -55,9 +60,10 @@ import {
     money,
     Reimbursement,
     Vehicle,
+    VehicleEvent,
 } from '../lib/types';
-import {DriverOption, useVehicles} from '../hooks/useVehicles';
 import {useDrivers} from '../hooks/useDrivers';
+import {vehicleDetailUrl} from '../lib/detail-link';
 
 type Period = '30' | '365' | 'all';
 type Focus = 'all' | 'ok' | 'soon' | 'problem';
@@ -91,9 +97,20 @@ const DriversPage: React.FC = () => {
     const router = useRouter();
     const session = useSession();
     const user = session.data?.user as User & {company_id?: number | null; name?: string | null};
-    const store = useVehicles(user?.company_id, user?.name || 'You');
-    const employees = useDrivers(user?.company_id);
-    const {vehicles, loading} = store;
+    const companyId = user?.company_id;
+    // the company's people: names and photos, and the licence form's picker
+    const {drivers: employees, load: loadEmployees} = useDrivers();
+
+    // current vehicles, for each driver's vehicle now
+    const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+    const [driverLogs, setDriverLogs] = useState<DriverLog[]>([]);
+    const [licences, setLicences] = useState<DriverLicence[]>([]);
+    const [reimbursements, setReimbursements] = useState<Reimbursement[]>([]);
+    // records of the period (miles, fuel, expenses, accidents) and the reported accidents
+    const [events, setEvents] = useState<VehicleEvent[]>([]);
+    const [defects, setDefects] = useState<Defect[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [navRefresh, setNavRefresh] = useState(0);
 
     const [period, setPeriod] = useState<Period>('30');
     const [focus, setFocus] = useState<Focus>('all');
@@ -106,23 +123,94 @@ const DriversPage: React.FC = () => {
 
     const from = period === 'all' ? '0000-00-00' : dayjs().subtract(Number(period), 'day').format('YYYY-MM-DD');
 
+    // who drove what, licences and reimbursements
+    const loadDriverData = useCallback(async () => {
+        try {
+            const res = await api.get('vehicles/drivers/get');
+            setDriverLogs(res.data?.info?.driver_logs ?? []);
+            setLicences(res.data?.info?.licences ?? []);
+            setReimbursements(res.data?.info?.reimbursements ?? []);
+        } catch {
+            // the API's message is already shown
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!companyId) return;
+        setLoading(true);
+        loadEmployees();
+        const loadVehicles = api
+            .get('vehicles/get')
+            .then((res) => {
+                applyRules(res.data?.data?.rules);
+                setVehicles(res.data?.info ?? []);
+            })
+            .catch(() => undefined);
+        const loadDefects = api
+            .get('vehicles/defects/get')
+            .then((res) => setDefects(res.data?.info?.defects ?? []))
+            .catch(() => undefined);
+        Promise.all([loadVehicles, loadDefects, loadDriverData()]).finally(() => setLoading(false));
+    }, [companyId, loadEmployees, loadDriverData]);
+
+    // every kind of record inside the chosen period
+    useEffect(() => {
+        if (!companyId) return;
+        api.get('vehicles/events/get', {params: period === 'all' ? {} : {from}})
+            .then((res) => setEvents(res.data?.info ?? []))
+            .catch(() => undefined); // the API's message is already shown
+    }, [companyId, period, from]);
+
+    // licences change the Action Centre count
+    const refresh = () => {
+        loadDriverData();
+        setNavRefresh((n) => n + 1);
+    };
+
+    const saveLicence = async (licence: Omit<DriverLicence, 'checked_by'> & {checked_by?: string}) => {
+        await api.post('vehicles/drivers/save-licence', {
+            driver_id: licence.driver_id,
+            categories: licence.categories,
+            checked_on: licence.checked_on,
+            valid_until: licence.valid_until,
+            reference: licence.reference,
+            ...(licence.checked_by ? {checked_by: licence.checked_by} : {}),
+        });
+        refresh();
+    };
+
+    // null clears the reimbursement
+    const saveReimbursement = async (driverId: number, r: Reimbursement | null) => {
+        if (r) {
+            await api.post('vehicles/drivers/save-reimbursement', {
+                driver_id: driverId,
+                method: r.method,
+                rate_pence: r.rate_pence,
+                fixed_amount: r.fixed_amount,
+            });
+        } else if (reimbursements.some((x) => x.driver_id === driverId)) {
+            await api.post('vehicles/drivers/delete-reimbursement', {driver_id: driverId});
+        }
+        refresh();
+    };
+
     // A driver: anyone who had a vehicle, or has a licence or reimbursement recorded.
     const drivers: DriverRow[] = useMemo(() => {
         const ids = new Set<number>([
-            ...store.driverLogs.map((l) => l.driver_id),
-            ...store.licences.map((l) => l.driver_id),
-            ...store.reimbursements.map((r) => r.driver_id),
+            ...driverLogs.map((l) => l.driver_id),
+            ...licences.map((l) => l.driver_id),
+            ...reimbursements.map((r) => r.driver_id),
         ]);
         return [...ids].map((id) => {
             const emp = employees.find((e) => e.id === id);
-            const logs = store.driverLogs.filter((l) => l.driver_id === id);
+            const logs = driverLogs.filter((l) => l.driver_id === id);
             const name =
                 emp?.name ??
                 logs[0]?.driver_name ??
-                store.licences.find((l) => l.driver_id === id)?.driver_name ??
+                licences.find((l) => l.driver_id === id)?.driver_name ??
                 'Employee';
             // records on their vehicles while they had them, inside the period
-            const theirs = store.events.filter((e) =>
+            const theirs = events.filter((e) =>
                 logs.some(
                     (l) =>
                         l.vehicle_id === e.vehicle_id &&
@@ -138,24 +226,24 @@ const DriversPage: React.FC = () => {
                 return sum + (readings.length > 1 ? Math.max(...readings) - Math.min(...readings) : 0);
             }, 0);
             const fuel = theirs.filter((e) => e.kind === 'fuel');
-            const licence = store.licences.find((l) => l.driver_id === id);
+            const licence = licences.find((l) => l.driver_id === id);
             return {
                 id,
                 name,
                 image: emp?.image ?? logs.find((l) => l.driver_image)?.driver_image,
-                current: vehicles.filter((v) => v.driver_id === id && v.status !== 'archived'),
+                current: vehicles.filter((v) => v.driver_id === id),
                 licence,
                 licenceState: licenceState(licence),
-                reimbursement: store.reimbursements.find((r) => r.driver_id === id),
+                reimbursement: reimbursements.find((r) => r.driver_id === id),
                 miles,
                 litres: fuel.reduce((s, e) => s + (e.litres ?? 0), 0),
                 fuelCost: fuel.reduce((s, e) => s + (e.cost ?? 0), 0),
-                expenses: store.events
+                expenses: events
                     .filter((e) => e.submitted_by === name && e.date >= from && countsAsCost(e))
                     .reduce((s, e) => s + (e.cost ?? 0), 0),
                 // accidents the driver recorded in the app, plus any the office added on the vehicle
                 accidents:
-                    store.defects.filter(
+                    defects.filter(
                         (d) =>
                             d.type === 'accident' &&
                             d.reported_by === name &&
@@ -163,16 +251,7 @@ const DriversPage: React.FC = () => {
                     ).length + theirs.filter((e) => e.kind === 'accident').length,
             };
         });
-    }, [
-        store.driverLogs,
-        store.licences,
-        store.reimbursements,
-        store.events,
-        store.defects,
-        vehicles,
-        employees,
-        from,
-    ]);
+    }, [driverLogs, licences, reimbursements, events, defects, vehicles, employees, from]);
 
     const counts = {
         all: drivers.length,
@@ -348,11 +427,11 @@ const DriversPage: React.FC = () => {
 
     const open = drivers.find((d) => d.id === openId) ?? null;
 
-    if (store.noCompany) return <NoCompany />;
+    if (companyId === null) return <NoCompany />;
 
     return (
         <Box sx={FLEET_PAGE_SX}>
-            <FleetNav data={store} />
+            <FleetNav refresh={navRefresh} />
 
             <Stack
                 direction={{xs: 'column', sm: 'row'}}
@@ -530,7 +609,7 @@ const DriversPage: React.FC = () => {
                                     Vehicles
                                 </Typography>
                                 <RecordTable
-                                    rows={store.driverLogs
+                                    rows={driverLogs
                                         .filter((l) => l.driver_id === open.id)
                                         .sort((a, b) => b.from.localeCompare(a.from))}
                                     empty="Has not had a vehicle."
@@ -538,14 +617,13 @@ const DriversPage: React.FC = () => {
                                         {
                                             header: 'Vehicle',
                                             render: (l) => {
-                                                const v = vehicles.find((x) => x.id === l.vehicle_id);
-                                                return v ? (
+                                                return l.registration ? (
                                                     <Button
                                                         size="small"
                                                         variant="outlined"
-                                                        onClick={() => router.push(`/apps/vehicles/${v.id}`)}
+                                                        onClick={() => router.push(vehicleDetailUrl(l.vehicle_id))}
                                                     >
-                                                        {v.registration}
+                                                        {l.registration}
                                                     </Button>
                                                 ) : (
                                                     '-'
@@ -578,9 +656,9 @@ const DriversPage: React.FC = () => {
             <LicenceDrawer
                 target={licenceFor}
                 employees={employees}
-                licences={store.licences}
+                licences={licences}
                 onClose={() => setLicenceFor(null)}
-                onSave={store.saveLicence}
+                onSave={saveLicence}
             />
             <ReimbursementDialog
                 driver={reimburseFor}
@@ -588,7 +666,7 @@ const DriversPage: React.FC = () => {
                 onSave={async (r) => {
                     if (!reimburseFor) return;
                     try {
-                        await store.saveReimbursement(reimburseFor.id, r);
+                        await saveReimbursement(reimburseFor.id, r);
                     } catch {
                         return;
                     }

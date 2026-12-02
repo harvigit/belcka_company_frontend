@@ -1,5 +1,5 @@
 'use client';
-import React, {useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
     Box,
     Button,
@@ -38,6 +38,7 @@ import {useRouter} from 'next/navigation';
 import {useSession} from 'next-auth/react';
 import {User} from 'next-auth';
 import TablePaginationFooter from '@/app/components/common/TablePaginationFooter';
+import api from '@/utils/axios';
 import InventoryTable from '../../inventory-new/shared/InventoryTable';
 import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
 import FilterButton from '../../inventory-new/shared/FilterButton';
@@ -47,8 +48,9 @@ import {CARD_TONE, StatCard} from '../shared/common';
 import {DriverName, NoCompany, RegPlate} from '../shared';
 import {downloadExcel} from '../lib/csv';
 import {PERMIT_ORDER, PermitDrawer, PermitRejectDialog} from '../shared/permit-forms';
-import {formatDate, ParkingPermit, PERMIT_STATE, PermitState, permitState} from '../lib/types';
-import {useVehicles} from '../hooks/useVehicles';
+import {applyRules, formatDate, ParkingPermit, PERMIT_STATE, PermitState, permitState, Vehicle} from '../lib/types';
+import {NewPermit} from '../lib/requests';
+import {vehicleDetailUrl} from '../lib/detail-link';
 
 type Focus = 'all' | 'active' | 'attention';
 
@@ -58,10 +60,60 @@ const ATTENTION: PermitState[] = ['pending', 'expiring', 'expired'];
 const PermitsPage: React.FC = () => {
     const router = useRouter();
     const session = useSession();
-    const user = session.data?.user as User & {company_id?: number | null; name?: string | null};
-    const store = useVehicles(user?.company_id, user?.name || 'You');
-    const {vehicles, permits, loading} = store;
-    const byId = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
+    const user = session.data?.user as User & {company_id?: number | null};
+    const companyId = user?.company_id;
+
+    const [permits, setPermits] = useState<ParkingPermit[]>([]);
+    // current vehicles: the add form's picker and the rows' make / model
+    const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [navRefresh, setNavRefresh] = useState(0);
+
+    const loadPermits = useCallback(async () => {
+        if (!companyId) return;
+        try {
+            const res = await api.get('vehicles/permits/get');
+            setPermits(res.data?.info ?? []);
+        } catch {
+            // the API's message is already shown
+        }
+    }, [companyId]);
+
+    const loadVehicles = useCallback(async () => {
+        if (!companyId) return;
+        try {
+            const res = await api.get('vehicles/get');
+            applyRules(res.data?.data?.rules);
+            setVehicles(res.data?.info ?? []);
+        } catch {
+            // the API's message is already shown
+        }
+    }, [companyId]);
+
+    useEffect(() => {
+        if (!companyId) return;
+        setLoading(true);
+        Promise.all([loadPermits(), loadVehicles()]).finally(() => setLoading(false));
+    }, [companyId, loadPermits, loadVehicles]);
+
+    // after a change: the permits and the tab counts (pending permits)
+    const refresh = () => {
+        loadPermits();
+        setNavRefresh((n) => n + 1);
+    };
+
+    // office-added permits are approved by the API straight away
+    const addPermit = async (permit: NewPermit) => {
+        await api.post('vehicles/permits/create', permit);
+        refresh();
+    };
+
+    const decidePermit = async (id: number, approve: boolean, reason = '') => {
+        await api.post('vehicles/permits/decide', {id, approve, reason});
+        refresh();
+    };
+
+    // make / model by vehicle (the rows are current vehicles only)
 
     const [focus, setFocus] = useState<Focus>('all');
     const [search, setSearch] = useState('');
@@ -77,13 +129,13 @@ const PermitsPage: React.FC = () => {
     const all = useMemo(
         () =>
             permits
-                .filter((p) => byId.get(p.vehicle_id)?.status !== 'archived')
+                .filter((p) => p.vehicle_status !== 'archived')
                 .sort(
                     (a, b) =>
                         PERMIT_ORDER[permitState(a)] - PERMIT_ORDER[permitState(b)] ||
                         a.valid_until.localeCompare(b.valid_until),
                 ),
-        [permits, byId],
+        [permits],
     );
     const counts = {
         all: all.length,
@@ -101,14 +153,14 @@ const PermitsPage: React.FC = () => {
             if (filters.state && state !== filters.state) return false;
             if (filters.vehicle && String(p.vehicle_id) !== filters.vehicle) return false;
             if (!term) return true;
-            return [byId.get(p.vehicle_id)?.registration ?? '', p.zone, p.issuer, p.reference, p.requested_by]
+            return [p.registration ?? '', p.zone, p.issuer, p.reference, p.requested_by]
                 .join(' ')
                 .toLowerCase()
                 .includes(term);
         });
-    }, [all, focus, filters, search, byId]);
+    }, [all, focus, filters, search]);
 
-    const openVehicle = (p: ParkingPermit) => router.push(`/apps/vehicles/${p.vehicle_id}?tab=permits`);
+    const openVehicle = (p: ParkingPermit) => router.push(vehicleDetailUrl(p.vehicle_id, 'permits'));
 
     const exportCsv = async () => {
         const list = selected.size ? rows.filter((p) => selected.has(p.id)) : rows;
@@ -130,7 +182,7 @@ const PermitsPage: React.FC = () => {
                     'Approved by',
                 ],
                 list.map((p) => [
-                    byId.get(p.vehicle_id)?.registration ?? '',
+                    p.registration ?? '',
                     p.zone,
                     p.issuer,
                     p.reference,
@@ -150,20 +202,17 @@ const PermitsPage: React.FC = () => {
     const columnHelper = createColumnHelper<ParkingPermit>();
     const columns = [
         selectColumn(rows, selected, setSelected) as any,
-        columnHelper.accessor((p) => byId.get(p.vehicle_id)?.registration ?? '', {
+        columnHelper.accessor((p) => p.registration ?? '', {
             id: 'vehicle',
             header: 'Vehicle',
-            cell: ({row}) => {
-                const v = byId.get(row.original.vehicle_id);
-                return (
-                    <Box sx={{pl: 1}}>
-                        <RegPlate registration={v?.registration ?? '-'} />
-                        <Typography variant="caption" color="textSecondary" display="block" mt={0.25} noWrap>
-                            {v?.make_model}
-                        </Typography>
-                    </Box>
-                );
-            },
+            cell: ({row}) => (
+                <Box sx={{pl: 1}}>
+                    <RegPlate registration={row.original.registration ?? '-'} />
+                    <Typography variant="caption" color="textSecondary" display="block" mt={0.25} noWrap>
+                        {row.original.make_model}
+                    </Typography>
+                </Box>
+            ),
         }),
         columnHelper.accessor('zone', {
             header: 'Zone / issuer',
@@ -262,7 +311,7 @@ const PermitsPage: React.FC = () => {
                                         color="success"
                                         onClick={async () => {
                                             try {
-                                                await store.decidePermit(p.id, true);
+                                                await decidePermit(p.id, true);
                                             } catch {
                                                 return;
                                             }
@@ -302,10 +351,10 @@ const PermitsPage: React.FC = () => {
         autoResetPageIndex: true,
     });
 
-    const fleet = vehicles.filter((v) => v.status !== 'archived');
-    const vehicleOptions = fleet
-        .filter((v) => all.some((p) => p.vehicle_id === v.id))
-        .map((v) => ({value: String(v.id), label: v.registration}));
+    // the vehicles that have a permit
+    const vehicleOptions = [...new Map(all.map((p) => [p.vehicle_id, p.registration ?? ''])).entries()].map(
+        ([id, registration]) => ({value: String(id), label: registration}),
+    );
     const stateOptions = (Object.keys(PERMIT_STATE) as PermitState[]).map((s) => ({
         value: s,
         label: PERMIT_STATE[s].label,
@@ -345,11 +394,11 @@ const PermitsPage: React.FC = () => {
         },
     ];
 
-    if (store.noCompany) return <NoCompany />;
+    if (companyId === null) return <NoCompany />;
 
     return (
         <Box sx={FLEET_PAGE_SX}>
-            <FleetNav data={store} />
+            <FleetNav refresh={navRefresh} />
 
             <Box px={2} pt={2}>
                 <Typography variant="h5" fontWeight={700}>
@@ -414,7 +463,7 @@ const PermitsPage: React.FC = () => {
                         variant="contained"
                         startIcon={<IconPlus size={18} />}
                         onClick={() => setAdding(true)}
-                        disabled={!fleet.length}
+                        disabled={!vehicles.length}
                     >
                         Add permit
                     </Button>
@@ -426,12 +475,12 @@ const PermitsPage: React.FC = () => {
             <Divider />
             <TablePaginationFooter table={table} totalRows={rows.length} selectedCount={selected.size} />
 
-            <PermitDrawer open={adding} vehicles={fleet} onClose={() => setAdding(false)} onAdd={store.addPermit} />
+            <PermitDrawer open={adding} vehicles={vehicles} onClose={() => setAdding(false)} onAdd={addPermit} />
 
             <PermitRejectDialog
                 permit={toReject}
                 onClose={() => setToReject(null)}
-                onReject={(id, reason) => store.decidePermit(id, false, reason)}
+                onReject={(id, reason) => decidePermit(id, false, reason)}
             />
 
             <ConfirmDialog
@@ -439,17 +488,18 @@ const PermitsPage: React.FC = () => {
                 title="Remove permit"
                 message={
                     toRemove
-                        ? `Remove ${toRemove.zone} from ${byId.get(toRemove.vehicle_id)?.registration ?? 'this vehicle'}?`
+                        ? `Remove ${toRemove.zone} from ${toRemove.registration ?? 'this vehicle'}?`
                         : ''
                 }
                 onClose={() => setToRemove(null)}
                 onConfirm={async () => {
                     if (!toRemove) return;
                     try {
-                        await store.removePermit(toRemove.id);
+                        await api.post('vehicles/permits/delete', {permit_ids: String(toRemove.id)});
                     } catch {
                         return;
                     }
+                    refresh();
                     setSelected((prev) => {
                         const next = new Set(prev);
                         next.delete(toRemove.id);

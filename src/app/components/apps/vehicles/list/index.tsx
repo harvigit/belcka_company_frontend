@@ -1,5 +1,5 @@
 'use client';
-import React, {useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
     Box,
     Button,
@@ -52,34 +52,34 @@ import FilterButton from '../../inventory-new/shared/FilterButton';
 import InventoryTable from '../../inventory-new/shared/InventoryTable';
 import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
 import {useRouter} from 'next/navigation';
+import api from '@/utils/axios';
 import AssignDriverDialog from '../shared/assign-dialog';
 import {DriverName, DueCell, NoCompany, RegPlate} from '../shared';
 import {downloadExcel} from '../lib/csv';
 import {
-    countsAsCost,
+    applyRules,
+    DriverOption,
     dueItems,
+    FleetSummary,
     formatDate,
     formatMiles,
     fuelLabel,
     money,
-    needsDailyCheck,
     nextDue,
-    permitState,
     statusInfo,
     typeLabel,
     Vehicle,
     VEHICLE_STATUSES,
     VEHICLE_TYPES,
 } from '../lib/types';
-import {DriverOption, useVehicles} from '../hooks/useVehicles';
 import {useDrivers} from '../hooks/useDrivers';
 import {useVehicleEditor} from '../hooks/useVehicleEditor';
 import FleetNav, {FLEET_PAGE_SX} from '../shared/fleet-nav';
 import {CARD_TONE, StatCard} from '../shared/common';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
 import DateInput from '../shared/date-input';
-import {buildActions} from '../lib/actions';
 import dayjs from 'dayjs';
+import {vehicleDetailUrl} from '../lib/detail-link';
 
 type QuickFilter = 'all' | 'active' | 'mot' | 'service';
 type View = 'current' | 'archived';
@@ -96,6 +96,9 @@ const PERIODS: Record<Period, {label: string; short: string}> = {
 
 const noFilters = {type: '', status: ''};
 
+// vehicles/get?usage=true: miles and costs in the chosen period, and the vehicle's permits
+type VehicleRow = Vehicle & {miles: number; costs: number; permits: {total: number; attention: number}};
+
 const VehicleList: React.FC = () => {
     const session = useSession();
     const user = session.data?.user as User & {company_id?: number | null; id?: number};
@@ -105,13 +108,16 @@ const VehicleList: React.FC = () => {
         enabled: !!user?.id,
     });
 
-    const store = useVehicles(companyId);
-    const {vehicles, loading, save, assignDriver, archive, restore, remove, findByRegistration} = store;
-    const drivers = useDrivers(companyId);
+    const [vehicles, setVehicles] = useState<VehicleRow[]>([]);
+    const [loading, setLoading] = useState(true);
+    // vehicles in the Current and Archived tabs (vehicles/get data.counts)
+    const [counts, setCounts] = useState({current: 0, archived: 0});
+    // tiles above the list; the tab bar reads them (vehicles/summary/get)
+    const [summary, setSummary] = useState<FleetSummary | null>(null);
+    const [navRefresh, setNavRefresh] = useState(0);
+    const {drivers, busyDriverIds, load: loadDrivers} = useDrivers();
     const router = useRouter();
-    const editor = useVehicleEditor({vehicles, drivers, save, findByRegistration});
-    const {busyDriverIds, openCreate, openEdit} = editor;
-    const openVehicle = (v: Vehicle) => router.push(`/apps/vehicles/${v.id}`);
+    const openVehicle = (v: Vehicle) => router.push(vehicleDetailUrl(v.id));
 
     const [view, setView] = useState<View>('current');
     const [searchTerm, setSearchTerm] = useState('');
@@ -128,46 +134,6 @@ const VehicleList: React.FC = () => {
     const [assignFor, setAssignFor] = useState<Vehicle | null>(null);
     const [toArchive, setToArchive] = useState<Vehicle | null>(null);
     const [toDelete, setToDelete] = useState<Vehicle | null>(null);
-
-    const isArchiveView = view === 'archived';
-    const current = useMemo(() => vehicles.filter((v) => v.status !== 'archived'), [vehicles]);
-    const archivedCount = vehicles.length - current.length;
-
-    // MOT/service overdue, worked out as on the vehicle page and Action Centre
-    const isOverdue = (v: Vehicle, label: 'MOT' | 'Service') =>
-        (v.status === 'active' || v.status === 'in_service') &&
-        dueItems(v).some((i) => i.label === label && i.state === 'overdue');
-
-    const stats = useMemo(() => {
-        const today = dayjs().format('YYYY-MM-DD');
-        const needCheck = current.filter((v) => needsDailyCheck(v, store.dailyChecks));
-        const checked = new Set(store.checklists.filter((c) => c.date === today).map((c) => c.vehicle_id));
-        const live = new Set(current.map((v) => v.id));
-        return {
-            active: current.filter((v) => v.status === 'active').length,
-            actions: buildActions(store).length,
-            defects: store.defects.filter(
-                (d) =>
-                    d.type === 'defect' &&
-                    (d.status === 'open' || d.status === 'in_progress') &&
-                    live.has(d.vehicle_id),
-            ).length,
-            checksDone: needCheck.filter((v) => checked.has(v.id)).length,
-            checksNeeded: needCheck.length,
-            mot: current.filter((v) => isOverdue(v, 'MOT')).length,
-            service: current.filter((v) => isOverdue(v, 'Service')).length,
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [
-        current,
-        store.checklists,
-        store.defects,
-        store.events,
-        store.permits,
-        store.onboardings,
-        store.licences,
-        store.conflicts,
-    ]);
 
     const today = dayjs().format('YYYY-MM-DD');
     const range = useMemo(() => {
@@ -193,33 +159,69 @@ const VehicleList: React.FC = () => {
         };
     }, [period, custom, today]);
 
-    const usage = useMemo(() => {
-        const map = new Map<number, {miles: number; costs: number}>();
-        for (const v of vehicles) {
-            const own = store.events.filter((e) => e.vehicle_id === v.id);
-            const readings = own
-                .filter((e) => e.mileage && e.date <= range.to)
-                .sort((a, b) => a.date.localeCompare(b.date) || (a.mileage ?? 0) - (b.mileage ?? 0));
-            // start: last reading before the period (or first); end: last in it (or current)
-            const start = range.from
-                ? ([...readings].reverse().find((e) => e.date < range.from) ?? readings[0])
-                : readings[0];
-            const end = range.to >= today ? v.mileage : (readings[readings.length - 1]?.mileage ?? v.mileage);
-            const miles = start ? Math.max(0, end - (start.mileage ?? 0)) : 0;
-            const costs = own
-                .filter((e) => countsAsCost(e) && e.date >= range.from && e.date <= range.to)
-                .reduce((sum, e) => sum + (e.cost ?? 0), 0);
-            map.set(v.id, {miles, costs});
+    // The open tab's vehicles (current by default, or archived), with the miles and costs of the period.
+    const loadVehicles = useCallback(async () => {
+        if (!companyId) return;
+        setLoading(true);
+        try {
+            const res = await api.get('vehicles/get', {
+                params: {...(view === 'archived' && {status: 'archived'}), usage: true, from: range.from, to: range.to},
+            });
+            applyRules(res.data?.data?.rules);
+            setVehicles(res.data?.info ?? []);
+            if (res.data?.data?.counts) setCounts(res.data.data.counts);
+        } catch {
+            // the API's message is already shown
+        } finally {
+            setLoading(false);
         }
-        return map;
-    }, [vehicles, store.events, range, today]);
+    }, [companyId, view, range.from, range.to]);
 
-    const permitsOf = (v: Vehicle) => store.permits.filter((p) => p.vehicle_id === v.id);
+    useEffect(() => {
+        loadVehicles();
+    }, [loadVehicles]);
+
+    // after a change: the list, the tab counts and (driver changes) who drives what
+    const refresh = (driverChanged = false) => {
+        loadVehicles();
+        setNavRefresh((n) => n + 1);
+        if (driverChanged) loadDrivers(true);
+    };
+
+    const editor = useVehicleEditor({
+        vehicles,
+        drivers,
+        busyDriverIds,
+        onOpen: loadDrivers,
+        onSaved: () => refresh(true),
+    });
+    const {openCreate, openEdit} = editor;
+
+    // the change driver popup lists the company's people
+    useEffect(() => {
+        if (assignFor) loadDrivers();
+    }, [assignFor, loadDrivers]);
+
+    const isArchiveView = view === 'archived';
+
+    // MOT/service overdue, worked out as on the vehicle page and Action Centre
+    const isOverdue = (v: Vehicle, label: 'MOT' | 'Service') =>
+        (v.status === 'active' || v.status === 'in_service') &&
+        dueItems(v).some((i) => i.label === label && i.state === 'overdue');
+
+    const stats = {
+        active: summary?.active ?? 0,
+        actions: summary?.actions ?? 0,
+        defects: summary?.defects ?? 0,
+        checksDone: summary?.checks_done ?? 0,
+        checksNeeded: summary?.checks_needed ?? 0,
+        mot: summary?.mot ?? 0,
+        service: summary?.service ?? 0,
+    };
 
     const rows = useMemo(() => {
         const term = searchTerm.trim().toLowerCase();
         return vehicles.filter((v) => {
-            if (isArchiveView !== (v.status === 'archived')) return false;
             if (filters.type && v.type !== filters.type) return false;
             if (!isArchiveView) {
                 if (filters.status && v.status !== filters.status) return false;
@@ -238,10 +240,11 @@ const VehicleList: React.FC = () => {
 
     const handleAssign = async (vehicle: Vehicle, driver: DriverOption | null) => {
         try {
-            await assignDriver(vehicle.id, driver);
+            await api.post('vehicles/update', {id: vehicle.id, driver_id: driver?.id ?? null});
         } catch {
             return;
         }
+        refresh(true);
         toast.success(
             driver
                 ? `${vehicle.registration} assigned to ${driver.name}.`
@@ -253,35 +256,38 @@ const VehicleList: React.FC = () => {
     const handleArchive = async () => {
         if (!toArchive) return;
         try {
-            await archive([toArchive.id]);
+            await api.post('vehicles/archive', {vehicle_ids: String(toArchive.id)});
         } catch {
             return;
         }
+        refresh(!!toArchive.driver_id);
         toast.success(`${toArchive.registration} moved to Archived.`);
         setToArchive(null);
     };
 
     const handleRestore = async (v: Vehicle) => {
         try {
-            await restore([v.id]);
+            await api.post('vehicles/unarchive', {vehicle_ids: String(v.id)});
         } catch {
             return;
         }
+        refresh();
         toast.success(`${v.registration} is back in the list as Inactive. Assign a driver to use it again.`);
     };
 
     const handleDelete = async () => {
         if (!toDelete) return;
         try {
-            await remove([toDelete.id]);
+            await api.post('vehicles/delete', {vehicle_ids: String(toDelete.id)});
         } catch {
             return;
         }
+        refresh(!!toDelete.driver_id);
         toast.success(`${toDelete.registration} deleted.`);
         setToDelete(null);
     };
 
-    const columnHelper = createColumnHelper<Vehicle>();
+    const columnHelper = createColumnHelper<VehicleRow>();
     const columns = [
         columnHelper.accessor('registration', {
             header: 'Vehicle',
@@ -375,7 +381,7 @@ const VehicleList: React.FC = () => {
                         {formatMiles(row.original.mileage)}
                     </Typography>
                     <Typography variant="caption" color="textSecondary">
-                        +{formatMiles(usage.get(row.original.id)?.miles ?? 0)}
+                        +{formatMiles(row.original.miles)}
                     </Typography>
                 </Box>
             ),
@@ -392,33 +398,30 @@ const VehicleList: React.FC = () => {
                     <DueCell item={nextDue(row.original)} />
                 ),
         }),
-        columnHelper.accessor((v) => usage.get(v.id)?.costs ?? 0, {
+        columnHelper.accessor((v) => v.costs, {
             id: 'costs',
             header: `Costs · ${range.name}`,
             cell: ({row}) => (
                 <Typography className="f-14" sx={{pl: 1, fontVariantNumeric: 'tabular-nums'}}>
-                    {money(usage.get(row.original.id)?.costs ?? 0)}
+                    {money(row.original.costs)}
                 </Typography>
             ),
         }),
-        columnHelper.accessor((v) => permitsOf(v).length, {
+        columnHelper.accessor((v) => v.permits.total, {
             id: 'permits',
             header: 'Parking permits',
             cell: ({row}) => {
-                const list = permitsOf(row.original);
-                const attention = list.filter((p) =>
-                    ['pending', 'expiring', 'expired'].includes(permitState(p)),
-                ).length;
+                const {total, attention} = row.original.permits;
                 return (
                     <Tooltip
                         title={attention ? `${attention} need${attention === 1 ? 's' : ''} attention` : 'Open permits'}
                     >
                         <Chip
                             size="small"
-                            variant={list.length ? 'filled' : 'outlined'}
-                            color={attention ? 'warning' : list.length ? 'primary' : 'default'}
-                            label={`${list.length} permit${list.length === 1 ? '' : 's'}`}
-                            onClick={() => router.push(`/apps/vehicles/${row.original.id}?tab=permits`)}
+                            variant={total ? 'filled' : 'outlined'}
+                            color={attention ? 'warning' : total ? 'primary' : 'default'}
+                            label={`${total} permit${total === 1 ? '' : 's'}`}
+                            onClick={() => router.push(vehicleDetailUrl(row.original.id, 'permits'))}
                         />
                     </Tooltip>
                 );
@@ -543,9 +546,9 @@ const VehicleList: React.FC = () => {
                         due(v, 'Road tax'),
                         due(v, 'Tyre check'),
                         next ? (next.date ? `${next.label} · ${formatDate(next.date)}` : next.label) : '',
-                        usage.get(v.id)?.miles ?? 0,
-                        (usage.get(v.id)?.costs ?? 0).toFixed(2),
-                        permitsOf(v).length,
+                        v.miles,
+                        v.costs.toFixed(2),
+                        v.permits.total,
                         v.gps_tracker,
                     ];
                 }),
@@ -631,11 +634,11 @@ const VehicleList: React.FC = () => {
         },
     ];
 
-    if (store.noCompany) return <NoCompany />;
+    if (companyId === null) return <NoCompany />;
 
     return (
         <Box sx={FLEET_PAGE_SX}>
-            <FleetNav data={store} />
+            <FleetNav refresh={navRefresh} onSummary={setSummary} />
 
             {!isArchiveView && (
                 <Grid container spacing={2} sx={{px: 2, pt: 2, pb: 1}}>
@@ -779,10 +782,10 @@ const VehicleList: React.FC = () => {
                             }}
                         >
                             <ToggleButton value="current" sx={{textTransform: 'none', px: 1.5}}>
-                                Current ({current.length})
+                                Current ({counts.current})
                             </ToggleButton>
                             <ToggleButton value="archived" sx={{textTransform: 'none', px: 1.5}}>
-                                Archived ({archivedCount})
+                                Archived ({counts.archived})
                             </ToggleButton>
                         </ToggleButtonGroup>
                         <Button variant="outlined" startIcon={<IconDownload size={18} />} onClick={exportCsv}>

@@ -1,15 +1,18 @@
 'use client';
-import React, {useMemo, useState} from 'react';
+import React, {useState} from 'react';
 import toast from 'react-hot-toast';
 import VehicleDrawer from '../shared/vehicle-form';
-import {emptyVehicle, Vehicle, VehicleForm, VehicleFormErrors} from '../lib/types';
-import {DriverOption} from './useVehicles';
+import {DriverOption, emptyVehicle, Vehicle, VehicleForm, VehicleFormErrors} from '../lib/types';
+import {saveVehicle} from '../lib/requests';
 
 interface Options {
-    vehicles: Vehicle[];
+    // vehicles on the screen, to warn about a registration already there (the API checks every vehicle)
+    vehicles: Pick<Vehicle, 'id' | 'registration' | 'status'>[];
     drivers: DriverOption[];
-    save: (form: VehicleForm, driver: DriverOption | null) => Promise<void>;
-    findByRegistration: (registration: string, exceptId?: number) => Vehicle | undefined;
+    busyDriverIds: Map<number, string>;
+    // the drawer needs the driver list
+    onOpen: () => void;
+    onSaved: (saved: Vehicle) => void;
 }
 
 export const toForm = (v: Vehicle): VehicleForm => ({
@@ -33,27 +36,24 @@ export const toForm = (v: Vehicle): VehicleForm => ({
 export const busyExcept = (busy: Map<number, string>, registration?: string) =>
     registration ? new Map([...busy].filter(([, reg]) => reg !== registration)) : busy;
 
-export function useVehicleEditor({vehicles, drivers, save, findByRegistration}: Options) {
+const sameRegistration = (a: string, b: string) => a.replace(/\s/g, '') === b.replace(/\s/g, '');
+
+export function useVehicleEditor({vehicles, drivers, busyDriverIds, onOpen, onSaved}: Options) {
     const [open, setOpen] = useState(false);
     const [formData, setFormData] = useState<VehicleForm>(emptyVehicle);
     const [showErrors, setShowErrors] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
-
-    // A driver drives one vehicle at a time: the picker blocks anyone already driving another one.
-    const busyDriverIds = useMemo(() => {
-        const map = new Map<number, string>();
-        vehicles
-            .filter((v) => v.status !== 'archived')
-            .forEach((v) => v.driver_id && map.set(v.driver_id, v.registration));
-        return map;
-    }, [vehicles]);
+    // the edited vehicle's registration before changes, so its own driver stays selectable
+    const [editing, setEditing] = useState<string | undefined>();
 
     // Wrong values show while typing; missing required ones after first save
     const validate = (f: VehicleForm, showMissing: boolean): VehicleFormErrors => {
         const e: VehicleFormErrors = {};
         const isPrivate = f.type === 'private';
         const registration = f.registration.trim();
-        const other = registration ? findByRegistration(registration, f.id) : undefined;
+        const other = registration
+            ? vehicles.find((v) => v.id !== f.id && sameRegistration(v.registration, registration))
+            : undefined;
         if (other) {
             e.registration =
                 other.status === 'archived'
@@ -86,6 +86,8 @@ export function useVehicleEditor({vehicles, drivers, save, findByRegistration}: 
     const errors = validate(formData, showErrors);
 
     const openWith = (data: VehicleForm) => {
+        onOpen();
+        setEditing(data.id ? data.registration : undefined);
         setFormData(data);
         setShowErrors(false);
         setOpen(true);
@@ -105,7 +107,7 @@ export function useVehicleEditor({vehicles, drivers, save, findByRegistration}: 
         setIsSaving(true);
         try {
             const driver = drivers.find((d) => d.id === formData.driver_id) ?? null;
-            await save({...formData, registration}, driver);
+            onSaved(await saveVehicle({...formData, registration}, driver));
             toast.success(formData.id ? `${registration} updated.` : `${registration} added.`);
             setOpen(false);
         } catch {
@@ -124,14 +126,13 @@ export function useVehicleEditor({vehicles, drivers, save, findByRegistration}: 
             onSubmit={handleSubmit}
             isSaving={isSaving}
             drivers={drivers}
-            busyDriverIds={busyExcept(busyDriverIds, vehicles.find((v) => v.id === formData.id)?.registration)}
+            busyDriverIds={busyExcept(busyDriverIds, editing)}
             errors={errors}
         />
     );
 
     return {
         drawer,
-        busyDriverIds,
         openCreate: () => openWith(emptyVehicle),
         openEdit: (v: Vehicle) => openWith(toForm(v)),
     };

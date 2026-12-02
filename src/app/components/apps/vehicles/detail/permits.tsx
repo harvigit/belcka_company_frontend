@@ -5,7 +5,7 @@ import {IconCheck, IconPlus, IconTrash, IconX} from '@tabler/icons-react';
 import toast from 'react-hot-toast';
 import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
 import {formatDate, ParkingPermit, PERMIT_STATE, permitState, Vehicle} from '../lib/types';
-import {NewPermit} from '../hooks/useVehicles';
+import {NewPermit} from '../lib/requests';
 import {PERMIT_ORDER, PermitDrawer, PermitRejectDialog} from '../shared/permit-forms';
 import {PersonInline} from '../shared';
 import {RecordTable, Section} from '../shared/common';

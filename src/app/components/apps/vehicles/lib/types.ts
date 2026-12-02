@@ -40,6 +40,8 @@ export interface Vehicle {
     // normal L/100 km; outside it the vehicle is flagged
     fuel_use_min?: number | null;
     fuel_use_max?: number | null;
+    // what is due and its state, worked out by the API
+    due?: DueItem[];
 }
 
 export interface ParkingPlace {
@@ -49,7 +51,7 @@ export interface ParkingPlace {
     lng: number | null;
 }
 
-// Defaults; useVehicles copies saved Settings values in here
+// Defaults; applyRules copies the company's saved rules in here
 export const DEFAULT_FLEET_RULES = {
     serviceMonths: 12,
     serviceMiles: 12000,
@@ -67,6 +69,40 @@ export const DEFAULT_FLEET_RULES = {
 export type FleetRules = typeof DEFAULT_FLEET_RULES;
 
 export const FLEET_RULES: FleetRules = {...DEFAULT_FLEET_RULES};
+
+// vehicles/get and vehicles/settings/get send the company's rules with their data
+export const applyRules = (rules?: Partial<FleetRules> | null) => Object.assign(FLEET_RULES, DEFAULT_FLEET_RULES, rules ?? {});
+
+// A company member for the driver pickers; drives: registration of the vehicle they drive now
+export interface DriverOption {
+    id: number;
+    name: string;
+    image?: string | null;
+    drives?: string | null;
+}
+
+// vehicles/get with an id: the numbers on the vehicle's Overview tab
+export interface VehicleOverview {
+    miles_30_days: number;
+    miles_12_months: number;
+    mpg: number | null;
+    costs_this_year: number;
+}
+
+// vehicles/summary/get: tab badges and the tiles above the Vehicles list
+export interface FleetSummary {
+    actions: number;
+    urgent: number;
+    expenses: number;
+    conflicts: number;
+    permits: number;
+    active: number;
+    defects: number;
+    checks_done: number;
+    checks_needed: number;
+    mot: number;
+    service: number;
+}
 
 export interface DriverLicence {
     driver_id: number;
@@ -135,6 +171,8 @@ export type EventKind =
 export interface VehicleEvent {
     id: number;
     vehicle_id: number;
+    // the vehicle's registration (archived too), sent with the row
+    registration?: string;
     kind: EventKind;
     date: string;
     mileage: number | null;
@@ -173,7 +211,6 @@ export interface VehicleEvent {
     card?: string;
     // Google-picked station; empty when typed by hand
     station?: StationPlace | null;
-    from_api?: boolean;
     created_by: string;
     created_by_image?: string | null;
     created_at: string;
@@ -250,8 +287,6 @@ export interface ImportBatch {
     imported_at: string;
     undone_by?: string;
     undone_at?: string;
-    // saved via the API; others still live in this browser
-    from_api?: boolean;
 }
 
 // Not in the planned tables yet; the app saves a point per driver record
@@ -261,6 +296,8 @@ export interface DriverLocation {
     driver_name: string;
     driver_image?: string | null;
     vehicle_id: number | null;
+    // the vehicle's registration (archived too), sent with the row
+    registration?: string;
     at: string; // ISO date and time
     lat: number;
     lng: number;
@@ -353,6 +390,8 @@ export interface Activity {
     by_image?: string | null;
     area: ActivityArea;
     vehicle_id: number | null;
+    // the vehicle's registration (archived too), sent with the row
+    registration?: string;
     action: string;
     detail: string;
 }
@@ -373,6 +412,8 @@ export interface ImportConflict {
     type: ConflictType;
     detail: string;
     vehicle_id: number | null;
+    // the vehicle's registration (archived too), sent with the row
+    registration?: string;
     date: string;
     amount: number | null;
     resolved: boolean;
@@ -380,8 +421,6 @@ export interface ImportConflict {
     resolved_by: string;
     resolved_by_image?: string | null;
     resolved_at: string;
-    // saved via the API; others still live in this browser
-    from_api?: boolean;
 }
 
 export type ExpenseStatus = 'pending' | 'approved' | 'rejected';
@@ -514,6 +553,10 @@ export const DEFECT_STATUS: Record<
 export interface Defect {
     id: number;
     vehicle_id: number;
+    // the vehicle's registration (archived too), sent with the row
+    registration?: string;
+    make_model?: string;
+    vehicle_status?: VehicleStatus;
     type: 'defect' | 'accident';
     category: string;
     severity: DefectSeverity;
@@ -537,6 +580,10 @@ export interface Defect {
 export interface DailyChecklist {
     id: number;
     vehicle_id: number;
+    // the vehicle's registration (archived too), sent with the row
+    registration?: string;
+    make_model?: string;
+    vehicle_status?: VehicleStatus;
     driver_name: string;
     driver_image?: string | null;
     date: string;
@@ -597,6 +644,10 @@ export type PermitStatus = 'pending' | 'approved' | 'rejected';
 export interface ParkingPermit {
     id: number;
     vehicle_id: number;
+    // the vehicle's registration (archived too), sent with the row
+    registration?: string;
+    vehicle_status?: VehicleStatus;
+    make_model?: string;
     zone: string;
     issuer: string;
     reference: string;
@@ -641,39 +692,13 @@ export interface OnboardingTemplate {
     id: number;
     name: string;
     steps: {id: number; title: string}[];
+    // current drivers on this type (Settings)
+    in_use?: number;
 }
 
-export const ONBOARDING_TEMPLATES: OnboardingTemplate[] = [
-    {
-        id: 1,
-        name: 'Driver',
-        steps: [
-            {id: 1, title: 'Driving licence checked'},
-            {id: 2, title: 'Fuel card issued to the person'},
-            {id: 3, title: 'Added to the RingGo parking account'},
-            {id: 4, title: 'Vehicle added to TfL Auto Pay (Congestion Charge, ULEZ)'},
-            {id: 5, title: 'Handover photo check done'},
-            {id: 6, title: 'Rules read and accepted'},
-        ],
-    },
-    {
-        id: 2,
-        name: 'Manager',
-        steps: [
-            {id: 11, title: 'Driving licence checked'},
-            {id: 12, title: 'Fuel card issued to the person'},
-            {id: 13, title: 'Added to the RingGo parking account'},
-            {id: 14, title: 'Vehicle added to TfL Auto Pay (Congestion Charge, ULEZ)'},
-            {id: 15, title: 'Private use agreement signed'},
-            {id: 16, title: 'Handover photo check done'},
-        ],
-    },
-];
-
 // Management cars start the Manager list; other company vehicles the Driver list.
-export const defaultTemplateFor = (type: VehicleType): OnboardingTemplate | undefined =>
-    ONBOARDING_TEMPLATES.find((t) => t.name.toLowerCase() === (type === 'management' ? 'manager' : 'driver')) ??
-    ONBOARDING_TEMPLATES[0];
+export const defaultTemplateFor = (type: VehicleType, templates: OnboardingTemplate[]): OnboardingTemplate | undefined =>
+    templates.find((t) => t.name.toLowerCase() === (type === 'management' ? 'manager' : 'driver')) ?? templates[0];
 
 export interface VehicleOnboarding {
     id: number;
@@ -713,6 +738,8 @@ export interface VehicleDocument {
 export interface DriverLog {
     id: number;
     vehicle_id: number;
+    // the vehicle's registration (archived too), sent with the row
+    registration?: string;
     driver_id: number;
     driver_name: string;
     driver_image?: string | null;
@@ -858,20 +885,8 @@ export interface DueItem {
     state: DueState;
 }
 
-// Dates that apply to the vehicle: private cars only need the MOT.
-export const dueItems = (v: Vehicle): DueItem[] => {
-    const items: {label: string; date: string}[] = [{label: 'MOT', date: v.mot_due}];
-    if (v.type !== 'private') {
-        items.push(
-            {label: 'Insurance', date: v.insurance_due},
-            {label: 'Road tax', date: v.tax_due},
-            {label: 'Service', date: v.service_due},
-            {label: 'Tyre check', date: v.tyre_check_due ?? ''},
-            {label: 'Photo check', date: v.next_photo_check ?? ''},
-        );
-    }
-    return items.map((i) => ({...i, state: dueState(i.date)}));
-};
+// "What is due": the API sends the dates that apply to the vehicle and their state (vehicles/get).
+export const dueItems = (v: Vehicle): DueItem[] => v.due ?? [];
 
 const DUE_ORDER: Record<DueState, number> = {overdue: 0, soon: 1, missing: 2, ok: 3};
 

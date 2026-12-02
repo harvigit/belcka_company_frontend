@@ -1,5 +1,5 @@
 'use client';
-import React, {useMemo} from 'react';
+import React, {useEffect, useState} from 'react';
 import {Badge, Tab, Tabs} from '@mui/material';
 import {
     IconActivity,
@@ -14,16 +14,8 @@ import {
     IconUsers,
 } from '@tabler/icons-react';
 import {usePathname, useRouter} from 'next/navigation';
-import {buildActions} from '../lib/actions';
-import {
-    Defect,
-    DriverLicence,
-    ImportConflict,
-    ParkingPermit,
-    Vehicle,
-    VehicleEvent,
-    VehicleOnboarding,
-} from '../lib/types';
+import api from '@/utils/axios';
+import {FleetSummary} from '../lib/types';
 
 const ITEMS = [
     {href: '/apps/vehicles/list', label: 'Vehicles', icon: IconCar, count: '' as const},
@@ -38,16 +30,6 @@ const ITEMS = [
     {href: '/apps/vehicles/settings', label: 'Settings', icon: IconSettings, count: '' as const},
 ];
 
-export interface FleetNavData {
-    vehicles: Vehicle[];
-    events: VehicleEvent[];
-    defects: Defect[];
-    permits: ParkingPermit[];
-    onboardings: VehicleOnboarding[];
-    licences: DriverLicence[];
-    conflicts: ImportConflict[];
-}
-
 export const FLEET_PAGE_SX = {
     height: 'calc(100vh - 100px)',
     display: 'flex',
@@ -55,24 +37,42 @@ export const FLEET_PAGE_SX = {
     overflowY: 'auto',
 } as const;
 
-const FleetNav: React.FC<{data: FleetNavData}> = ({data}) => {
+interface FleetNavProps {
+    // change it after a save on the page to read the counts again
+    refresh?: number;
+    // the Vehicles list shows the same summary in its tiles
+    onSummary?: (summary: FleetSummary) => void;
+}
+
+const FleetNav: React.FC<FleetNavProps> = ({refresh = 0, onSummary}) => {
     const router = useRouter();
     const pathname = usePathname() ?? '';
     const current = ITEMS.find((i) => pathname.startsWith(i.href))?.href ?? ITEMS[0].href;
+    const [summary, setSummary] = useState<FleetSummary | null>(null);
 
-    const actions = useMemo(() => buildActions(data), [data]);
-    const urgent = actions.filter((a) => a.priority !== 'normal').length;
-    const expenses = data.events.filter((e) => e.status === 'pending').length;
-    const openConflicts = data.conflicts.filter((c) => !c.resolved).length;
-    const archived = new Set(data.vehicles.filter((v) => v.status === 'archived').map((v) => v.id));
-    const pendingPermits = data.permits.filter((p) => p.status === 'pending' && !archived.has(p.vehicle_id)).length;
+    useEffect(() => {
+        let cancelled = false;
+        api.get('vehicles/summary/get')
+            .then((res) => {
+                if (cancelled || !res.data?.info) return;
+                setSummary(res.data.info);
+                onSummary?.(res.data.info);
+            })
+            .catch(() => undefined); // the API's message is already shown
+        return () => {
+            cancelled = true;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [refresh]);
 
     // Count shown on the tab icon, like a notification badge.
     const badge = (key: (typeof ITEMS)[number]['count']): {count: number; color: 'error' | 'primary' | 'warning'} | null => {
-        if (key === 'actions' && actions.length > 0) return {count: actions.length, color: urgent > 0 ? 'error' : 'primary'};
-        if (key === 'conflicts' && openConflicts > 0) return {count: openConflicts, color: 'error'};
-        if (key === 'permits' && pendingPermits > 0) return {count: pendingPermits, color: 'warning'};
-        if (key === 'expenses' && expenses > 0) return {count: expenses, color: 'warning'};
+        if (!summary) return null;
+        if (key === 'actions' && summary.actions > 0)
+            return {count: summary.actions, color: summary.urgent > 0 ? 'error' : 'primary'};
+        if (key === 'conflicts' && summary.conflicts > 0) return {count: summary.conflicts, color: 'error'};
+        if (key === 'permits' && summary.permits > 0) return {count: summary.permits, color: 'warning'};
+        if (key === 'expenses' && summary.expenses > 0) return {count: summary.expenses, color: 'warning'};
         return null;
     };
 

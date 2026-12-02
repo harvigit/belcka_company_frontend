@@ -16,11 +16,13 @@ import {
     formatDate,
     SEVERITY,
     Vehicle,
+    VehicleStatus,
 } from '../lib/types';
 
 interface ReviewProps {
     defect: Defect | null;
-    vehicle: Vehicle | null;
+    // built from the defect row; status is missing when the API did not send it
+    vehicle: (Pick<Vehicle, 'id' | 'registration' | 'make_model'> & {status?: VehicleStatus}) | null;
     checklists: DailyChecklist[];
     onClose: () => void;
     onSave: (

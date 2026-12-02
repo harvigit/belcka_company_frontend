@@ -9,7 +9,7 @@ import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
 import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
 import {DOCUMENT_KINDS, dueState, DUE_CHIP, formatDate, Vehicle, VehicleDocument} from '../lib/types';
-import {NewDocument} from '../hooks/useVehicles';
+import {NewDocument} from '../lib/requests';
 import {RecordTable, Section} from '../shared/common';
 import {FileLink, PersonInline} from '../shared';
 

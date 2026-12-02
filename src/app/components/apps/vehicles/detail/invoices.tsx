@@ -18,7 +18,7 @@ import {
     Vehicle,
     VehicleEvent,
 } from '../lib/types';
-import {NewEvent} from '../hooks/useVehicles';
+import {NewEvent} from '../lib/requests';
 import {RecordTable, Section, StatTile} from '../shared/common';
 import {FileLink} from '../shared';
 

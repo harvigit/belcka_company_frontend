@@ -17,7 +17,7 @@ import {checklistSafe, DailyChecklist, formatDate, formatMiles, Vehicle} from '.
 
 const ChecklistDialog: React.FC<{
     checklist: DailyChecklist | null;
-    vehicle: Vehicle | null;
+    vehicle: Pick<Vehicle, 'registration'> | null;
     onClose: () => void;
 }> = ({checklist, vehicle, onClose}) => {
     if (!checklist) return null;

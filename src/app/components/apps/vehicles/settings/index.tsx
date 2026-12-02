@@ -20,6 +20,7 @@ import {
 } from '@mui/material';
 import {IconArrowDown, IconArrowUp, IconEdit, IconPlus, IconTrash} from '@tabler/icons-react';
 import toast from 'react-hot-toast';
+import api from '@/utils/axios';
 import {useSession} from 'next-auth/react';
 import {User} from 'next-auth';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
@@ -30,15 +31,16 @@ import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
 import FleetNav, {FLEET_PAGE_SX} from '../shared/fleet-nav';
 import {RecordTable, Section} from '../shared/common';
 import {
+    applyRules,
     Connection,
     CONNECTION_KIND,
     DailyCheckItem,
     DEFAULT_FLEET_RULES,
+    DriverOption,
     FleetRules,
     formatDate,
     OnboardingTemplate,
 } from '../lib/types';
-import {DriverOption, useVehicles} from '../hooks/useVehicles';
 import {useDrivers} from '../hooks/useDrivers';
 import {DriverName, NoCompany, PersonInline} from '../shared';
 
@@ -80,9 +82,16 @@ const RULES: {
 
 const SettingsPage: React.FC = () => {
     const session = useSession();
-    const user = session.data?.user as User & {company_id?: number | null; name?: string | null};
-    const store = useVehicles(user?.company_id, user?.name || 'You');
-    const employees = useDrivers(user?.company_id);
+    const user = session.data?.user as User & {company_id?: number | null};
+    const companyId = user?.company_id;
+    const {drivers: employees, load: loadEmployees} = useDrivers();
+
+    const [loading, setLoading] = useState(true);
+    const [settings, setSettings] = useState<FleetRules>({...DEFAULT_FLEET_RULES});
+    const [templates, setTemplates] = useState<OnboardingTemplate[]>([]);
+    const [dailyChecks, setDailyChecks] = useState<DailyCheckItem[]>([]);
+    const [connections, setConnections] = useState<Connection[]>([]);
+    const [navRefresh, setNavRefresh] = useState(0);
 
     const [form, setForm] = useState<Record<string, string>>({});
     const [odometer, setOdometer] = useState(true);
@@ -97,13 +106,41 @@ const SettingsPage: React.FC = () => {
     const toForm = (s: FleetRules) =>
         Object.fromEntries(RULES.flatMap((g) => g.fields).map((f) => [f.key, String(s[f.key])]));
 
+    // rules, onboarding types (with their in-use counts), daily checks and connections
     useEffect(() => {
-        if (store.loading) return;
+        if (companyId === null) setLoading(false);
+        if (!companyId) return;
+        let cancelled = false;
+        setLoading(true);
+        api.get('vehicles/settings/get')
+            .then((res) => {
+                if (cancelled) return;
+                const info = res.data?.info ?? {};
+                applyRules(info.rules);
+                setSettings({...DEFAULT_FLEET_RULES, ...(info.rules ?? {})});
+                setTemplates(info.templates ?? []);
+                setDailyChecks(info.daily_checks ?? []);
+                setConnections(info.connections ?? []);
+            })
+            .catch(() => undefined) // the API's message is already shown
+            .finally(() => !cancelled && setLoading(false));
+        return () => {
+            cancelled = true;
+        };
+    }, [companyId]);
+
+    useEffect(() => {
+        if (loading) return;
         if (window.location.hash === '#connections')
             setTimeout(() => document.getElementById('connections')?.scrollIntoView({behavior: 'smooth'}), 100);
-        setForm(toForm(store.settings));
-        setOdometer(store.settings.odometerEveryFill);
-    }, [store.loading]); // eslint-disable-line react-hooks/exhaustive-deps
+        setForm(toForm(settings));
+        setOdometer(settings.odometerEveryFill);
+    }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // the daily check drawer picks from the company's people
+    useEffect(() => {
+        if (editingCheck) loadEmployees();
+    }, [editingCheck, loadEmployees]);
 
     const fieldError = (key: NumberRule) => {
         const f = RULES.flatMap((g) => g.fields).find((x) => x.key === key)!;
@@ -114,48 +151,52 @@ const SettingsPage: React.FC = () => {
     };
     const hasErrors = RULES.flatMap((g) => g.fields).some((f) => fieldError(f.key));
     const dirty =
-        !store.loading &&
-        (JSON.stringify(form) !== JSON.stringify(toForm(store.settings)) ||
-            odometer !== store.settings.odometerEveryFill);
+        !loading &&
+        (JSON.stringify(form) !== JSON.stringify(toForm(settings)) || odometer !== settings.odometerEveryFill);
 
     const saveRules = async () => {
         if (hasErrors) {
             toast.error('Please check the highlighted rules.');
             return;
         }
-        const next = {...store.settings, odometerEveryFill: odometer} as FleetRules;
+        const next = {...settings, odometerEveryFill: odometer} as FleetRules;
         RULES.flatMap((g) => g.fields).forEach((f) => {
             (next[f.key] as number) = Number(form[f.key]);
         });
-        await store.saveSettings(next);
+        const res = await api.post('vehicles/settings/save', next);
+        // due dates use the new rules; the tab counts too
+        applyRules(res.data.info);
+        setSettings({...DEFAULT_FLEET_RULES, ...res.data.info});
+        setNavRefresh((n) => n + 1);
         toast.success('Rules saved. Due dates use them from now on.');
     };
 
-    const inUse = (templateId: number) =>
-        store.vehicles.filter((v) => {
-            if (!v.driver_id || v.status === 'archived') return false;
-            const o = store.onboardings
-                .filter((x) => x.vehicle_id === v.id && x.driver_id === v.driver_id)
-                .sort((a, b) => b.id - a.id)[0];
-            return o?.template_id === templateId;
-        }).length;
+    // current drivers on the type (vehicles/settings/get)
+    const inUse = (templateId: number) => templates.find((t) => t.id === templateId)?.in_use ?? 0;
 
     // Move a daily check up (-1) or down (1).
     const moveCheck = async (index: number, by: number) => {
-        const ids = store.dailyChecks.map((c) => c.id);
+        const ids = dailyChecks.map((c) => c.id);
         [ids[index], ids[index + by]] = [ids[index + by], ids[index]];
         try {
-            await store.sortDailyChecks(ids);
+            const res = await api.post('vehicles/settings/sort-daily-checks', {ids: ids.join(',')});
+            setDailyChecks(res.data.info);
         } catch {
             return;
         }
     };
 
-    if (store.noCompany) return <NoCompany />;
+    const setConnection = async (id: string, connected: boolean, account = '') => {
+        const res = await api.post('vehicles/settings/set-connection', {id, connected, account});
+        const saved: Connection = res.data.info;
+        setConnections((list) => list.map((c) => (c.id === id ? saved : c)));
+    };
+
+    if (companyId === null) return <NoCompany />;
 
     return (
         <Box sx={FLEET_PAGE_SX}>
-            <FleetNav data={store} />
+            <FleetNav refresh={navRefresh} />
 
             <Box p={2} display="flex" flexDirection="column" gap={4}>
                 <Section
@@ -165,7 +206,7 @@ const SettingsPage: React.FC = () => {
                         <>
                             <Button
                                 variant="outlined"
-                                disabled={store.loading}
+                                disabled={loading}
                                 onClick={() => {
                                     setForm(toForm(DEFAULT_FLEET_RULES));
                                     setOdometer(DEFAULT_FLEET_RULES.odometerEveryFill);
@@ -265,7 +306,7 @@ const SettingsPage: React.FC = () => {
                     }
                 >
                     <RecordTable<OnboardingTemplate>
-                        rows={store.templates}
+                        rows={templates}
                         empty="No onboarding types. Add one so new drivers get a start list."
                         columns={[
                             {header: 'Type', render: (t) => <Typography fontWeight={600}>{t.name}</Typography>},
@@ -297,7 +338,7 @@ const SettingsPage: React.FC = () => {
                                 align: 'right',
                                 render: (t) => {
                                     const n = inUse(t.id);
-                                    const last = store.templates.length === 1;
+                                    const last = templates.length === 1;
                                     return (
                                         <Stack direction="row" spacing={0.5} justifyContent="flex-end">
                                             <Tooltip title="Edit">
@@ -357,14 +398,14 @@ const SettingsPage: React.FC = () => {
                     }
                 >
                     <RecordTable<DailyCheckItem>
-                        rows={store.dailyChecks}
+                        rows={dailyChecks}
                         empty="No daily checks. Add one so drivers have something to tick in the app."
                         columns={[
                             {
                                 header: '#',
                                 render: (c) => (
                                     <Typography variant="body2" color="textSecondary">
-                                        {store.dailyChecks.indexOf(c) + 1}
+                                        {dailyChecks.indexOf(c) + 1}
                                     </Typography>
                                 ),
                             },
@@ -396,8 +437,8 @@ const SettingsPage: React.FC = () => {
                                 header: '',
                                 align: 'right',
                                 render: (c) => {
-                                    const i = store.dailyChecks.indexOf(c);
-                                    const last = store.dailyChecks.length === 1;
+                                    const i = dailyChecks.indexOf(c);
+                                    const last = dailyChecks.length === 1;
                                     return (
                                         <Stack direction="row" spacing={0.5} justifyContent="flex-end">
                                             <Tooltip title="Move up">
@@ -410,7 +451,7 @@ const SettingsPage: React.FC = () => {
                                             <Tooltip title="Move down">
                                                 <span>
                                                     <IconButton
-                                                        disabled={i === store.dailyChecks.length - 1}
+                                                        disabled={i === dailyChecks.length - 1}
                                                         onClick={() => moveCheck(i, 1)}
                                                     >
                                                         <IconArrowDown size={18} />
@@ -459,7 +500,7 @@ const SettingsPage: React.FC = () => {
                         subtitle="Services the fleet takes data from. File imports are used from Fuel cards and Road costs; services that need a server are set up by the IT team."
                     >
                         <Grid container spacing={2}>
-                            {store.connections.map((c) => (
+                            {connections.map((c) => (
                                 <Grid key={c.id} size={{xs: 12, md: 6}}>
                                     <Paper
                                         variant="outlined"
@@ -557,10 +598,17 @@ const SettingsPage: React.FC = () => {
 
             <TemplateDrawer
                 value={editing}
-                names={store.templates.filter((t) => t.id !== editing?.id).map((t) => t.name.toLowerCase())}
+                names={templates.filter((t) => t.id !== editing?.id).map((t) => t.name.toLowerCase())}
                 onClose={() => setEditing(null)}
                 onSave={async (t) => {
-                    await store.saveTemplate(t);
+                    // lists already started keep their steps
+                    const res = await api.post('vehicles/settings/save-template', t);
+                    const saved: OnboardingTemplate = res.data.info;
+                    setTemplates((list) =>
+                        list.some((x) => x.id === saved.id)
+                            ? list.map((x) => (x.id === saved.id ? {...saved, in_use: x.in_use} : x))
+                            : [...list, saved],
+                    );
                     toast.success(
                         t.id ? `${t.name} updated. Lists already started keep their steps.` : `${t.name} added.`,
                     );
@@ -571,11 +619,17 @@ const SettingsPage: React.FC = () => {
             <DailyCheckDrawer
                 value={editingCheck}
                 employees={employees}
-                names={store.dailyChecks.filter((c) => c.id !== editingCheck?.id).map((c) => c.title.toLowerCase())}
+                names={dailyChecks.filter((c) => c.id !== editingCheck?.id).map((c) => c.title.toLowerCase())}
                 onClose={() => setEditingCheck(null)}
                 onSave={async (c) => {
                     try {
-                        await store.saveDailyCheck(c);
+                        const res = await api.post('vehicles/settings/save-daily-check', c);
+                        const saved: DailyCheckItem = res.data.info;
+                        setDailyChecks((list) =>
+                            list.some((x) => x.id === saved.id)
+                                ? list.map((x) => (x.id === saved.id ? saved : x))
+                                : [...list, saved],
+                        );
                     } catch {
                         return;
                     }
@@ -599,7 +653,7 @@ const SettingsPage: React.FC = () => {
                 onClose={() => setConnecting(null)}
                 onConfirm={async () => {
                     if (!connecting) return;
-                    await store.setConnection(connecting.id, true, account.trim());
+                    await setConnection(connecting.id, true, account.trim());
                     toast.success(`${connecting.name} connected.`);
                     setConnecting(null);
                 }}
@@ -624,7 +678,7 @@ const SettingsPage: React.FC = () => {
                 onClose={() => setDisconnecting(null)}
                 onConfirm={async () => {
                     if (!disconnecting) return;
-                    await store.setConnection(disconnecting.id, false);
+                    await setConnection(disconnecting.id, false);
                     toast.success(`${disconnecting.name} disconnected.`);
                     setDisconnecting(null);
                 }}
@@ -637,7 +691,8 @@ const SettingsPage: React.FC = () => {
                 onClose={() => setToDelete(null)}
                 onConfirm={async () => {
                     if (!toDelete) return;
-                    await store.deleteTemplate(toDelete.id);
+                    await api.post('vehicles/settings/delete-template', {id: toDelete.id});
+                    setTemplates((list) => list.filter((x) => x.id !== toDelete.id));
                     toast.success(`${toDelete.name} deleted.`);
                     setToDelete(null);
                 }}
@@ -655,7 +710,8 @@ const SettingsPage: React.FC = () => {
                 onConfirm={async () => {
                     if (!checkToDelete) return;
                     try {
-                        await store.deleteDailyCheck(checkToDelete.id);
+                        await api.post('vehicles/settings/delete-daily-check', {id: checkToDelete.id});
+                        setDailyChecks((list) => list.filter((x) => x.id !== checkToDelete.id));
                     } catch {
                         return;
                     }

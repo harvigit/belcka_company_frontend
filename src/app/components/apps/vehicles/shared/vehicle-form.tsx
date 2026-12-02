@@ -6,6 +6,7 @@ import CustomTextField from '@/app/components/forms/theme-elements/CustomTextFie
 import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
 import {
+    DriverOption,
     FUEL_TYPES,
     normaliseRegistration,
     VEHICLE_STATUSES,
@@ -13,7 +14,6 @@ import {
     VehicleForm,
     VehicleFormErrors,
 } from '../lib/types';
-import {DriverOption} from '../hooks/useVehicles';
 import {DriverPicker} from '.';
 import DateInput from './date-input';
 

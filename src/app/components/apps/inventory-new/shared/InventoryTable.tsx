@@ -84,8 +84,9 @@ const InventoryTable: React.FC<InventoryTableProps> = ({
   }));
 
   return (
-    <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
-      <TableContainer ref={tableContainerRef}>
+    // The container fills the space, so the side scrollbar sits at the bottom, not under the last row.
+    <Box sx={{ flex: 1, minHeight: 0, overflow: "auto", display: "flex", flexDirection: "column" }}>
+      <TableContainer ref={tableContainerRef} sx={{ flex: 1, minHeight: 0 }}>
         <Table stickyHeader aria-label="sticky table">
           <TableHead>
             {table.getHeaderGroups().map((headerGroup: any) => (

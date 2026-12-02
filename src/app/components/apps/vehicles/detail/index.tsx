@@ -1,5 +1,5 @@
 'use client';
-import React, {useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {
     Alert,
     Box,
@@ -16,15 +16,37 @@ import {
 } from '@mui/material';
 import {IconArchive, IconArrowBackUp, IconArrowLeft, IconEdit, IconTrash, IconUserPlus} from '@tabler/icons-react';
 import {useRouter, useSearchParams} from 'next/navigation';
+import dayjs from 'dayjs';
 import {useSession} from 'next-auth/react';
 import {User} from 'next-auth';
 import toast from 'react-hot-toast';
+import api from '@/utils/axios';
 import BlankCard from '@/app/components/shared/BlankCard';
 import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
 import AssignDriverDialog from '../shared/assign-dialog';
 import {NoCompany, RegPlate} from '../shared';
-import {DUE_CHIP, EventKind, formatDate, fuelLabel, nextDue, statusInfo, typeLabel} from '../lib/types';
-import {DriverOption, useVehicles} from '../hooks/useVehicles';
+import {
+    Activity,
+    applyRules,
+    DriverLog,
+    DriverOption,
+    DUE_CHIP,
+    EventKind,
+    formatDate,
+    fuelLabel,
+    nextDue,
+    OnboardingTemplate,
+    ParkingPermit,
+    statusInfo,
+    typeLabel,
+    Vehicle,
+    VehicleDocument,
+    VehicleEvent,
+    VehicleOnboarding,
+    VehicleOverview,
+} from '../lib/types';
+import {addEvent, attachFile, NewDocument, NewEvent, NewPermit, updateVehicle} from '../lib/requests';
+import {vehicleDetailUrl} from '../lib/detail-link';
 import {useDrivers} from '../hooks/useDrivers';
 import {useVehicleEditor} from '../hooks/useVehicleEditor';
 import Overview from './overview';
@@ -55,6 +77,9 @@ const TABS = [
 
 type TabValue = (typeof TABS)[number]['value'];
 
+// tabs that list the vehicle's records (vehicles/events/get)
+const EVENT_TABS: TabValue[] = ['maintenance', 'tyres', 'fuel', 'mileage', 'photos', 'invoices', 'drivers', 'activity'];
+
 const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -62,14 +87,52 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
     const user = session.data?.user as User & {company_id?: number | null; name?: string | null};
     const companyId = user?.company_id;
 
-    const store = useVehicles(companyId, user?.name || 'You');
-    const {vehicles, loading} = store;
-    const drivers = useDrivers(companyId);
+    const [vehicle, setVehicle] = useState<Vehicle | null>(null);
+    // counts on the Permits, Onboarding and Documents tabs (vehicles/get with an id)
+    const [tabCounts, setTabCounts] = useState({permits: 0, onboarding: 0, documents: 0});
+    // Overview numbers (vehicles/get with an id)
+    const [stats, setStats] = useState<VehicleOverview | null>(null);
+    // the vehicle's records, read by the tabs that list them
+    const [events, setEvents] = useState<VehicleEvent[]>([]);
+    const [loading, setLoading] = useState(true);
+    // read again by the open tab after a change
+    const [version, setVersion] = useState(0);
+    const {drivers, busyDriverIds, load: loadDrivers} = useDrivers();
+
+    const loadVehicle = useCallback(async () => {
+        try {
+            const res = await api.get('vehicles/get', {params: {id: vehicleId}});
+            applyRules(res.data?.data?.rules);
+            setVehicle(res.data?.info?.[0] ?? null);
+            if (res.data?.data?.tabs) setTabCounts(res.data.data.tabs);
+            setStats(res.data?.data?.overview ?? null);
+        } catch {
+            // not found or no access: the screen shows "Vehicle not found"
+        }
+    }, [vehicleId]);
+
+    useEffect(() => {
+        if (!companyId || !(vehicleId > 0)) {
+            setLoading(false);
+            return;
+        }
+        setLoading(true);
+        loadVehicle().finally(() => setLoading(false));
+    }, [companyId, vehicleId, loadVehicle]);
+
+    // After a change: the vehicle (dates, mileage, numbers, tab counts) and the open tab's list.
+    const refresh = (driverChanged = false) => {
+        loadVehicle();
+        setVersion((n) => n + 1);
+        if (driverChanged) loadDrivers(true);
+    };
+
     const editor = useVehicleEditor({
-        vehicles,
+        vehicles: vehicle ? [vehicle] : [],
         drivers,
-        save: store.save,
-        findByRegistration: store.findByRegistration,
+        busyDriverIds,
+        onOpen: loadDrivers,
+        onSaved: () => refresh(true),
     });
 
     const initialTab = searchParams?.get('tab') as TabValue | null;
@@ -81,14 +144,45 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
     const [archiveOpen, setArchiveOpen] = useState(false);
     const [deleteOpen, setDeleteOpen] = useState(false);
 
-    const vehicle = vehicles.find((v) => v.id === vehicleId);
+    // What the open tab lists besides the records.
+    const [permits, setPermits] = useState<ParkingPermit[]>([]);
+    const [onboardings, setOnboardings] = useState<VehicleOnboarding[]>([]);
+    const [templates, setTemplates] = useState<OnboardingTemplate[]>([]);
+    const [docs, setDocs] = useState<VehicleDocument[]>([]);
+    const [logs, setLogs] = useState<DriverLog[]>([]);
+    const [changes, setChanges] = useState<Activity[]>([]);
+    const hasVehicle = !!vehicle;
+
+    useEffect(() => {
+        if (!hasVehicle) return;
+        const params = {vehicle_id: vehicleId};
+        const read = (url: string, set: (info: any) => void) =>
+            api.get(url, {params}).then((res) => set(res.data?.info)).catch(() => undefined);
+        if (EVENT_TABS.includes(tab)) read('vehicles/events/get', (info) => setEvents(info ?? []));
+        if (tab === 'permits') read('vehicles/permits/get', (info) => setPermits(info ?? []));
+        if (tab === 'documents') read('vehicles/documents/get', (info) => setDocs(info ?? []));
+        if (tab === 'onboarding') {
+            read('vehicles/onboardings/get', (info) => setOnboardings(info ?? []));
+            api.get('vehicles/settings/get')
+                .then((res) => setTemplates(res.data?.info?.templates ?? []))
+                .catch(() => undefined);
+        }
+        if (tab === 'drivers' || tab === 'activity')
+            read('vehicles/drivers/get', (info) => setLogs(info?.driver_logs ?? []));
+        if (tab === 'activity') read('vehicles/activities/get', (info) => setChanges(info ?? []));
+    }, [tab, vehicleId, version, hasVehicle]);
+
+    // the change driver popup lists the company's people
+    useEffect(() => {
+        if (assignOpen) loadDrivers();
+    }, [assignOpen, loadDrivers]);
 
     const changeTab = (value: TabValue) => {
         setTab(value);
-        router.replace(`/apps/vehicles/${vehicleId}${value === 'overview' ? '' : `?tab=${value}`}`, {scroll: false});
+        router.replace(vehicleDetailUrl(vehicleId, value), {scroll: false});
     };
 
-    if (store.noCompany) return <NoCompany />;
+    if (companyId === null) return <NoCompany />;
 
     if (loading || !companyId) {
         return (
@@ -117,24 +211,73 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
     const isArchived = vehicle.status === 'archived';
     const readOnly = isArchived;
     const status = statusInfo(vehicle.status);
-    const events = store.events.filter((e) => e.vehicle_id === vehicle.id);
-    const logs = store.driverLogs.filter((l) => l.vehicle_id === vehicle.id);
-    const docs = store.documents.filter((d) => d.vehicle_id === vehicle.id);
-    const permits = store.permits.filter((p) => p.vehicle_id === vehicle.id);
-    const pendingPermits = permits.filter((p) => p.status === 'pending').length;
-    const onboardings = store.onboardings.filter((o) => o.vehicle_id === vehicle.id);
-    const currentOnboarding = vehicle.driver_id
-        ? onboardings.filter((o) => o.driver_id === vehicle.driver_id).sort((a, b) => b.id - a.id)[0]
-        : undefined;
-    const openSteps = currentOnboarding ? currentOnboarding.steps.filter((s) => !s.done_at).length : 0;
+    const pendingPermits = tabCounts.permits;
+    const openSteps = tabCounts.onboarding;
     const next = nextDue(vehicle);
+
+    // Saves of this screen; each reads the vehicle again. They throw on failure so forms stay open.
+    const saveVehicle = async (patch: Partial<Vehicle>) => {
+        await updateVehicle(vehicle.id, patch);
+        refresh();
+    };
+    const saveEvent = async (event: NewEvent) => {
+        try {
+            await addEvent(event);
+        } finally {
+            // the record is saved even when a file could not be uploaded
+            refresh();
+        }
+    };
+    const saveFile = async (eventId: number, file: File) => {
+        await attachFile(eventId, file);
+        refresh();
+    };
+    const addPermit = async (permit: NewPermit) => {
+        await api.post('vehicles/permits/create', permit);
+        refresh();
+    };
+    // a reason is required to reject
+    const decidePermit = async (id: number, approve: boolean, reason = '') => {
+        await api.post('vehicles/permits/decide', {id, approve, reason});
+        refresh();
+    };
+    const removePermit = async (id: number) => {
+        await api.post('vehicles/permits/delete', {permit_ids: String(id)});
+        refresh();
+    };
+    const addDocument = async (doc: NewDocument, file: File) => {
+        const form = new FormData();
+        form.append('file', file);
+        form.append('vehicle_id', String(doc.vehicle_id));
+        form.append('kind', doc.kind);
+        form.append('number', doc.number ?? '');
+        form.append('date', doc.date ?? '');
+        form.append('expires_on', doc.expires_on ?? '');
+        form.append('note', doc.note ?? '');
+        await api.post('vehicles/documents/create', form, {headers: {'Content-Type': 'multipart/form-data'}});
+        refresh();
+    };
+    const removeDocument = async (id: number) => {
+        await api.post('vehicles/documents/delete', {document_ids: String(id)});
+        refresh();
+    };
+    // starting a list replaces the unfinished one of the same driver
+    const startOnboarding = async (templateId: number) => {
+        await api.post('vehicles/onboardings/start', {vehicle_id: vehicle.id, template_id: templateId});
+        refresh();
+    };
+    const toggleOnboardingStep = async (onboardingId: number, stepId: number) => {
+        await api.post('vehicles/onboardings/toggle-step', {onboarding_id: onboardingId, step_id: stepId});
+        refresh();
+    };
 
     const handleAssign = async (_v: unknown, driver: DriverOption | null) => {
         try {
-            await store.assignDriver(vehicle.id, driver);
+            await api.post('vehicles/update', {id: vehicle.id, driver_id: driver?.id ?? null});
         } catch {
             return;
         }
+        refresh(true);
         toast.success(
             driver
                 ? `${vehicle.registration} assigned to ${driver.name}.`
@@ -224,10 +367,11 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                                     startIcon={<IconArrowBackUp size={16} />}
                                     onClick={async () => {
                                         try {
-                                            await store.restore([vehicle.id]);
+                                            await api.post('vehicles/unarchive', {vehicle_ids: String(vehicle.id)});
                                         } catch {
                                             return;
                                         }
+                                        refresh();
                                         toast.success(`${vehicle.registration} restored as Inactive.`);
                                     }}
                                 >
@@ -268,9 +412,9 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                                     {t.value === 'onboarding' && openSteps > 0 && (
                                         <Chip size="small" color="primary" label={openSteps} sx={{height: 20}} />
                                     )}
-                                    {t.value === 'documents' && docs.length > 0 && (
+                                    {t.value === 'documents' && tabCounts.documents > 0 && (
                                         <Typography component="span" variant="body2" color="textSecondary">
-                                            ({docs.length})
+                                            ({tabCounts.documents})
                                         </Typography>
                                     )}
                                 </Stack>
@@ -283,11 +427,11 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                     {tab === 'overview' && (
                         <Overview
                             vehicle={vehicle}
-                            events={events}
+                            stats={stats}
                             readOnly={readOnly}
                             onAssign={() => setAssignOpen(true)}
                             onEdit={() => editor.openEdit(vehicle)}
-                            onUpdate={(patch) => store.updateVehicle(vehicle.id, patch)}
+                            onUpdate={saveVehicle}
                             onUpdateMileage={() => setAddKind('mileage')}
                             onAddAccident={() => setAddKind('accident')}
                         />
@@ -297,9 +441,9 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                     {tab === 'fuel' && (
                         <FuelTab
                             {...tabProps}
-                            onSetLimit={(litres) => store.updateVehicle(vehicle.id, {weekly_fuel_limit: litres})}
+                            onSetLimit={(litres) => saveVehicle({weekly_fuel_limit: litres})}
                             onSetRange={(min, max) =>
-                                store.updateVehicle(vehicle.id, {
+                                saveVehicle({
                                     fuel_use_min: min,
                                     fuel_use_max: max,
                                 })
@@ -312,9 +456,9 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                             vehicle={vehicle}
                             permits={permits}
                             readOnly={readOnly}
-                            onAdd={store.addPermit}
-                            onDecide={store.decidePermit}
-                            onRemove={store.removePermit}
+                            onAdd={addPermit}
+                            onDecide={decidePermit}
+                            onRemove={removePermit}
                         />
                     )}
                     {tab === 'photos' && (
@@ -322,17 +466,18 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                             vehicle={vehicle}
                             events={events}
                             readOnly={readOnly}
-                            onAskNow={() => store.askPhotoCheck(vehicle.id)}
+                            onAskNow={() => saveVehicle({next_photo_check: dayjs().format('YYYY-MM-DD')})}
                         />
                     )}
                     {tab === 'onboarding' && (
                         <OnboardingTab
                             vehicle={vehicle}
                             onboardings={onboardings}
+                            templates={templates}
                             readOnly={readOnly}
                             onAssign={() => setAssignOpen(true)}
-                            onStart={(templateId) => store.startOnboarding(vehicle.id, templateId)}
-                            onToggle={store.toggleOnboardingStep}
+                            onStart={startOnboarding}
+                            onToggle={toggleOnboardingStep}
                         />
                     )}
                     {tab === 'invoices' && (
@@ -340,8 +485,8 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                             vehicle={vehicle}
                             events={events}
                             readOnly={readOnly}
-                            onAdd={store.addEvent}
-                            onAttach={store.attachFile}
+                            onAdd={saveEvent}
+                            onAttach={saveFile}
                             onOpenTab={(value) => changeTab(value as TabValue)}
                         />
                     )}
@@ -350,8 +495,8 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                             vehicle={vehicle}
                             documents={docs}
                             readOnly={readOnly}
-                            onAdd={store.addDocument}
-                            onRemove={store.removeDocument}
+                            onAdd={addDocument}
+                            onRemove={removeDocument}
                         />
                     )}
                     {tab === 'drivers' && (
@@ -367,7 +512,7 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                         <ActivityTab
                             events={events}
                             driverLogs={logs}
-                            changes={store.activities.filter((a) => a.vehicle_id === vehicle.id)}
+                            changes={changes}
                             onOpenLog={() => router.push('/apps/vehicles/activity')}
                         />
                     )}
@@ -379,23 +524,21 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
             <TyreCheckDialog
                 open={addKind === 'tyre_check'}
                 vehicle={vehicle}
-                events={events}
                 onClose={() => setAddKind(null)}
-                onSave={store.addEvent}
+                onSave={saveEvent}
             />
 
             <EventDrawer
                 kind={addKind === 'tyre_check' ? null : addKind}
                 vehicle={vehicle}
-                events={events}
                 onClose={() => setAddKind(null)}
-                onSave={store.addEvent}
+                onSave={saveEvent}
             />
 
             <AssignDriverDialog
                 vehicle={assignOpen ? vehicle : null}
                 drivers={drivers}
-                busyDriverIds={editor.busyDriverIds}
+                busyDriverIds={busyDriverIds}
                 onClose={() => setAssignOpen(false)}
                 onSave={handleAssign}
             />
@@ -410,10 +553,11 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                 onClose={() => setArchiveOpen(false)}
                 onConfirm={async () => {
                     try {
-                        await store.archive([vehicle.id]);
+                        await api.post('vehicles/archive', {vehicle_ids: String(vehicle.id)});
                     } catch {
                         return;
                     }
+                    refresh(!!vehicle.driver_id);
                     toast.success(`${vehicle.registration} moved to Archived.`);
                     setArchiveOpen(false);
                 }}
@@ -429,7 +573,7 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                 onClose={() => setDeleteOpen(false)}
                 onConfirm={async () => {
                     try {
-                        await store.remove([vehicle.id]);
+                        await api.post('vehicles/delete', {vehicle_ids: String(vehicle.id)});
                     } catch {
                         return;
                     }

@@ -26,9 +26,8 @@ import {
     TyreState,
     TyreWheel,
     Vehicle,
-    VehicleEvent,
 } from '../lib/types';
-import {NewEvent} from '../hooks/useVehicles';
+import {NewEvent} from '../lib/requests';
 
 export const CarTop: React.FC = () => (
     <Box component="svg" viewBox="0 0 100 200" sx={{width: 84, color: 'text.primary', display: 'block'}} aria-hidden>
@@ -138,10 +137,9 @@ const treadOk = (v: string) => v !== '' && Number(v) >= 0 && Number(v) <= 12;
 const TyreCheckDialog: React.FC<{
     open: boolean;
     vehicle: Vehicle;
-    events: VehicleEvent[];
     onClose: () => void;
     onSave: (event: NewEvent) => Promise<void>;
-}> = ({open, vehicle, events, onClose, onSave}) => {
+}> = ({open, vehicle, onClose, onSave}) => {
     const [wheels, setWheels] = useState(emptyWheels);
     const [mileage, setMileage] = useState('');
     const [extraPhoto, setExtraPhoto] = useState<File | null>(null);
@@ -161,7 +159,7 @@ const TyreCheckDialog: React.FC<{
     if (!open) return null;
 
     const limit = FLEET_RULES.treadLimitMm;
-    const lastReading = Math.max(vehicle.mileage, ...events.filter((e) => e.mileage).map((e) => e.mileage as number));
+    const lastReading = vehicle.mileage;
     const odo = mileage === '' ? null : Number(mileage);
     const odoError =
         odo === null

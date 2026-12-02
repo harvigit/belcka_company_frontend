@@ -18,19 +18,29 @@ import toast from 'react-hot-toast';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
 import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
 import {DriverName, PersonInline} from '../shared';
-import {defaultTemplateFor, formatDate, ONBOARDING_TEMPLATES, Vehicle, VehicleOnboarding} from '../lib/types';
+import {defaultTemplateFor, formatDate, OnboardingTemplate, Vehicle, VehicleOnboarding} from '../lib/types';
 import {Section} from '../shared/common';
 
 interface OnboardingTabProps {
     vehicle: Vehicle;
     onboardings: VehicleOnboarding[];
+    // the company's start lists (Settings)
+    templates: OnboardingTemplate[];
     readOnly: boolean;
     onAssign: () => void;
     onStart: (templateId: number) => Promise<void>;
     onToggle: (onboardingId: number, stepId: number) => Promise<void>;
 }
 
-const OnboardingTab: React.FC<OnboardingTabProps> = ({vehicle, onboardings, readOnly, onAssign, onStart, onToggle}) => {
+const OnboardingTab: React.FC<OnboardingTabProps> = ({
+    vehicle,
+    onboardings,
+    templates,
+    readOnly,
+    onAssign,
+    onStart,
+    onToggle,
+}) => {
     const [switchTo, setSwitchTo] = useState<number | null>(null);
 
     if (vehicle.type === 'private') {
@@ -92,7 +102,7 @@ const OnboardingTab: React.FC<OnboardingTabProps> = ({vehicle, onboardings, read
                             }}
                             sx={{minWidth: 180}}
                         >
-                            {ONBOARDING_TEMPLATES.map((t) => (
+                            {templates.map((t) => (
                                 <MenuItem key={t.id} value={t.id}>
                                     {t.name}
                                 </MenuItem>
@@ -101,7 +111,7 @@ const OnboardingTab: React.FC<OnboardingTabProps> = ({vehicle, onboardings, read
                     )
                 }
             >
-                {!current && !defaultTemplateFor(vehicle.type) ? (
+                {!current && !defaultTemplateFor(vehicle.type, templates) ? (
                     <Paper variant="outlined" sx={{p: 3, borderRadius: 2, borderStyle: 'dashed', textAlign: 'center'}}>
                         <Typography color="textSecondary">
                             There are no onboarding types yet. Add one in Vehicles → Settings.
@@ -116,11 +126,11 @@ const OnboardingTab: React.FC<OnboardingTabProps> = ({vehicle, onboardings, read
                             <Button
                                 variant="contained"
                                 onClick={async () => {
-                                    await onStart(defaultTemplateFor(vehicle.type)!.id);
+                                    await onStart(defaultTemplateFor(vehicle.type, templates)!.id);
                                     toast.success('Start list created.');
                                 }}
                             >
-                                Start {defaultTemplateFor(vehicle.type)!.name} list
+                                Start {defaultTemplateFor(vehicle.type, templates)!.name} list
                             </Button>
                         )}
                     </Paper>
@@ -193,7 +203,7 @@ const OnboardingTab: React.FC<OnboardingTabProps> = ({vehicle, onboardings, read
                 open={switchTo !== null}
                 title="Change list type"
                 message={`Switch ${vehicle.driver_name}'s list to ${
-                    ONBOARDING_TEMPLATES.find((t) => t.id === switchTo)?.name
+                    templates.find((t) => t.id === switchTo)?.name
                 }? The ticks on the current list are cleared.`}
                 confirmLabel="Switch"
                 confirmColor="primary"

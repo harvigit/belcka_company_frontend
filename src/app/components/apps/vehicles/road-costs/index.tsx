@@ -1,5 +1,5 @@
 'use client';
-import React, {useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
     Box,
     Button,
@@ -42,6 +42,7 @@ import ImportDialog, {PreviewRow} from '../shared/import-dialog';
 import {downloadExcel, normaliseReg, parseAmount, parseDate, pick} from '../lib/csv';
 import {RecordTable, StatTile} from '../shared/common';
 import {NoCompany, PersonInline, RegPlate} from '../shared';
+import api from '@/utils/axios';
 import {
     CONFLICT_TYPE,
     Connection,
@@ -52,9 +53,11 @@ import {
     ImportBatch,
     ImportConflict,
     money,
+    Vehicle,
     VehicleEvent,
 } from '../lib/types';
-import {useVehicles} from '../hooks/useVehicles';
+import {importRows} from '../lib/requests';
+import {vehicleDetailUrl} from '../lib/detail-link';
 
 type Section = 'charges' | 'imports' | 'conflicts';
 const ROAD_KINDS: EventKind[] = ['parking', 'road_charge', 'fine'];
@@ -64,9 +67,18 @@ const RoadCostsPage: React.FC = () => {
     const searchParams = useSearchParams();
     const session = useSession();
     const user = session.data?.user as User & {company_id?: number | null; name?: string | null};
-    const store = useVehicles(user?.company_id, user?.name || 'You');
-    const {vehicles, loading} = store;
-    const byId = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
+    const companyId = user?.company_id;
+
+    // current and archived vehicles, to match imported registrations (a charge can arrive after a car is sold)
+    const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+    // parking, road charges and fines of every vehicle
+    const [events, setEvents] = useState<VehicleEvent[]>([]);
+    // charge imports; conflicts of every import (fuel ones too)
+    const [imports, setImports] = useState<ImportBatch[]>([]);
+    const [allConflicts, setAllConflicts] = useState<ImportConflict[]>([]);
+    const [connections, setConnections] = useState<Connection[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [navRefresh, setNavRefresh] = useState(0);
 
     const initial = searchParams?.get('tab') as Section | null;
     const [section, setSection] = useState<Section>(
@@ -82,6 +94,56 @@ const RoadCostsPage: React.FC = () => {
     const [resolving, setResolving] = useState<ImportConflict | null>(null);
     const [note, setNote] = useState('');
 
+    const loadEvents = useCallback(async () => {
+        try {
+            const res = await api.get('vehicles/events/get', {params: {kind: ROAD_KINDS.join(',')}});
+            setEvents(res.data?.info ?? []);
+        } catch {
+            // the API's message is already shown
+        }
+    }, []);
+
+    const loadImports = useCallback(async () => {
+        try {
+            const res = await api.get('vehicles/imports/get');
+            setImports(res.data?.info?.imports ?? []);
+            setAllConflicts(res.data?.info?.conflicts ?? []);
+        } catch {
+            // the API's message is already shown
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!companyId) return;
+        setLoading(true);
+        // the import sources
+        const loadConnections = api
+            .get('vehicles/settings/get')
+            .then((res) => setConnections(res.data?.info?.connections ?? []))
+            .catch(() => undefined);
+        Promise.all([loadConnections, loadEvents(), loadImports()]).finally(() => setLoading(false));
+    }, [companyId, loadEvents, loadImports]);
+
+    // the vehicles are read when the import dialog opens
+    useEffect(() => {
+        if (!importOpen) return;
+        Promise.all([api.get('vehicles/get'), api.get('vehicles/get', {params: {status: 'archived'}})])
+            .then(([current, archived]) => setVehicles([...(current.data?.info ?? []), ...(archived.data?.info ?? [])]))
+            .catch(() => undefined);
+    }, [importOpen]);
+
+    // after an import, undo or conflict change: the lists and the Conflicts badge
+    const refresh = (withEvents = true) => {
+        if (withEvents) loadEvents();
+        loadImports();
+        setNavRefresh((n) => n + 1);
+    };
+
+    const resolveConflict = async (id: number, resolved: boolean, text: string) => {
+        await api.post('vehicles/imports/resolve-conflict', {id, resolved, note: text});
+        refresh(false);
+    };
+
     const changeSection = (s: Section) => {
         setSection(s);
         router.replace(`/apps/vehicles/road-costs${s === 'charges' ? '' : `?tab=${s}`}`, {scroll: false});
@@ -90,10 +152,10 @@ const RoadCostsPage: React.FC = () => {
     // Parking, road charges, fines: imported, added on a vehicle, or from the app.
     const charges = useMemo(
         () =>
-            store.events
+            events
                 .filter((e) => ROAD_KINDS.includes(e.kind) && countsAsCost(e))
                 .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id),
-        [store.events],
+        [events],
     );
     const yearStart = dayjs().startOf('year').format('YYYY-MM-DD');
     const sumYear = (kind: EventKind) =>
@@ -106,21 +168,21 @@ const RoadCostsPage: React.FC = () => {
             if (filters.vehicle && String(e.vehicle_id) !== filters.vehicle) return false;
             if (filters.source && (e.import_id ? e.supplier : 'Added by hand') !== filters.source) return false;
             if (!term) return true;
-            return [byId.get(e.vehicle_id)?.registration ?? '', e.supplier, e.note, e.invoice_no]
+            return [e.registration ?? '', e.supplier, e.note, e.invoice_no]
                 .join(' ')
                 .toLowerCase()
                 .includes(term);
         });
-    }, [charges, filters, search, byId]);
+    }, [charges, filters, search]);
 
-    const chargeImports = store.imports
+    const chargeImports = imports
         .filter((i) => i.id.startsWith('charge'))
         .sort((a, b) => b.imported_at.localeCompare(a.imported_at) || b.id.localeCompare(a.id));
-    const openConflicts = store.conflicts.filter((c) => !c.resolved);
-    const conflicts = [...store.conflicts]
+    const openConflicts = allConflicts.filter((c) => !c.resolved);
+    const conflicts = [...allConflicts]
         .filter((c) => conflictView === 'all' || !c.resolved)
         .sort((a, b) => Number(a.resolved) - Number(b.resolved) || b.date.localeCompare(a.date));
-    const sources = store.connections.filter((c) => c.connected && c.target === 'charges');
+    const sources = connections.filter((c) => c.connected && c.target === 'charges');
 
     const columnHelper = createColumnHelper<VehicleEvent>();
     const columns = [
@@ -132,12 +194,12 @@ const RoadCostsPage: React.FC = () => {
                 </Typography>
             ),
         }),
-        columnHelper.accessor((e) => byId.get(e.vehicle_id)?.registration ?? '', {
+        columnHelper.accessor((e) => e.registration ?? '', {
             id: 'vehicle',
             header: 'Vehicle',
             cell: ({row}) => (
                 <Box sx={{pl: 1}}>
-                    <RegPlate registration={byId.get(row.original.vehicle_id)?.registration ?? '-'} />
+                    <RegPlate registration={row.original.registration ?? '-'} />
                 </Box>
             ),
         }),
@@ -224,7 +286,7 @@ const RoadCostsPage: React.FC = () => {
                 ['Date', 'Registration', 'Type', 'Source', 'Place / note', 'Reference', 'Amount'],
                 rows.map((e) => [
                     formatDate(e.date),
-                    byId.get(e.vehicle_id)?.registration ?? '',
+                    e.registration ?? '',
                     EVENT_KINDS[e.kind].label,
                     e.supplier,
                     e.note,
@@ -280,7 +342,7 @@ const RoadCostsPage: React.FC = () => {
                     status: 'invalid' as const,
                     reason: 'Registration, date or amount missing',
                 };
-            if (reference && store.events.some((e) => e.invoice_no === reference))
+            if (reference && events.some((e) => e.invoice_no === reference))
                 return {...base, vehicleId: null, status: 'duplicate' as const};
             const v = vehicles.find((x) => normaliseReg(x.registration) === normaliseReg(registration));
             if (!v)
@@ -299,21 +361,8 @@ const RoadCostsPage: React.FC = () => {
         });
 
     const applyCharges = async (source: Connection, fileName: string, ready: PreviewRow[], skipped: PreviewRow[]) => {
-        const dates = [...ready, ...skipped]
-            .map((r) => r.date)
-            .filter(Boolean)
-            .sort();
-        const message = await store.applyImport(
-            {
-                connection_id: source.id,
-                source: source.name,
-                file_name: fileName,
-                period_from: dates[0] ?? '',
-                period_to: dates[dates.length - 1] ?? '',
-                rows: ready.length,
-                litres: 0,
-                total: ready.reduce((s, r) => s + r.amount, 0),
-            },
+        const message = await importRows(
+            {source: source.name, file_name: fileName},
             ready.map((r) => ({
                 vehicle_id: r.vehicleId as number,
                 kind: source.charge_kind ?? 'road_charge',
@@ -333,6 +382,7 @@ const RoadCostsPage: React.FC = () => {
             })),
             'charge',
         );
+        refresh();
         toast.success(
             message ??
                 `${ready.length} charge${ready.length === 1 ? '' : 's'} imported${skipped.length ? `, ${skipped.length} added to conflicts` : ''}.`,
@@ -340,16 +390,20 @@ const RoadCostsPage: React.FC = () => {
         changeSection(skipped.length ? 'conflicts' : 'charges');
     };
 
+    // the vehicles that have a charge
+    const vehicleOptions = [...new Map(charges.map((e) => [e.vehicle_id, e.registration ?? ''])).entries()].map(
+        ([id, registration]) => ({value: String(id), label: registration}),
+    );
     const sourceOptions = [...new Set(charges.map((e) => (e.import_id ? e.supplier : 'Added by hand')))].map((s) => ({
         value: s,
         label: s,
     }));
 
-    if (store.noCompany) return <NoCompany />;
+    if (companyId === null) return <NoCompany />;
 
     return (
         <Box sx={FLEET_PAGE_SX}>
-            <FleetNav data={store} />
+            <FleetNav refresh={navRefresh} />
 
             <Stack
                 direction={{xs: 'column', sm: 'row'}}
@@ -456,12 +510,7 @@ const RoadCostsPage: React.FC = () => {
                                     {
                                         key: 'vehicle',
                                         label: 'Vehicle',
-                                        options: vehicles
-                                            .filter((v) => charges.some((e) => e.vehicle_id === v.id))
-                                            .map((v) => ({
-                                                value: String(v.id),
-                                                label: v.registration,
-                                            })),
+                                        options: vehicleOptions,
                                     },
                                     {key: 'source', label: 'Source', options: sourceOptions},
                                 ]}
@@ -493,7 +542,7 @@ const RoadCostsPage: React.FC = () => {
                                 loading={loading}
                                 rowCount={rows.length}
                                 onRowClick={(e: VehicleEvent) =>
-                                    router.push(`/apps/vehicles/${e.vehicle_id}?tab=invoices`)
+                                    router.push(vehicleDetailUrl(e.vehicle_id, 'invoices'))
                                 }
                             />
                             <Divider />
@@ -540,7 +589,7 @@ const RoadCostsPage: React.FC = () => {
                             {
                                 header: 'Conflicts',
                                 render: (i) => {
-                                    const n = store.conflicts.filter((c) => c.import_id === i.id && !c.resolved).length;
+                                    const n = allConflicts.filter((c) => c.import_id === i.id && !c.resolved).length;
                                     return n ? (
                                         <Chip
                                             size="small"
@@ -614,7 +663,7 @@ const RoadCostsPage: React.FC = () => {
                                 header: 'Vehicle',
                                 render: (c) =>
                                     c.vehicle_id ? (
-                                        <RegPlate registration={byId.get(c.vehicle_id)?.registration ?? '-'} />
+                                        <RegPlate registration={c.registration ?? '-'} />
                                     ) : (
                                         '-'
                                     ),
@@ -657,7 +706,7 @@ const RoadCostsPage: React.FC = () => {
                 title="Import charges"
                 columnsHint="CSV with one row per parking session or charge: vehicle registration, date and amount. Place and reference are used when present; a reference that is already imported is skipped."
                 sources={sources}
-                vehicles={vehicles.filter((v) => v.status !== 'archived')}
+                vehicles={vehicles}
                 sampleCsv={sampleCsv}
                 buildPreview={buildPreview}
                 onApply={applyCharges}
@@ -678,10 +727,11 @@ const RoadCostsPage: React.FC = () => {
                 onConfirm={async () => {
                     if (!toUndo) return;
                     try {
-                        await store.undoImport(toUndo.id);
+                        await api.post('vehicles/imports/undo', {import_id: toUndo.id});
                     } catch {
                         return;
                     }
+                    refresh();
                     toast.success('Import undone.');
                     setToUndo(null);
                 }}
@@ -724,7 +774,7 @@ const RoadCostsPage: React.FC = () => {
                                 sx={{mr: 'auto'}}
                                 onClick={async () => {
                                     try {
-                                        await store.resolveConflict(resolving.id, false, '');
+                                        await resolveConflict(resolving.id, false, '');
                                     } catch {
                                         return;
                                     }
@@ -747,7 +797,7 @@ const RoadCostsPage: React.FC = () => {
                                         return;
                                     }
                                     try {
-                                        await store.resolveConflict(resolving.id, true, note.trim());
+                                        await resolveConflict(resolving.id, true, note.trim());
                                     } catch {
                                         return;
                                     }

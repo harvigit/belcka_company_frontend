@@ -1,5 +1,5 @@
 'use client';
-import React, {useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
     Alert,
     Box,
@@ -44,8 +44,21 @@ import ImportDialog, {PreviewRow} from '../shared/import-dialog';
 import {normaliseReg, parseAmount, parseDate, pick} from '../lib/csv';
 import {RecordTable, StatTile} from '../shared/common';
 import {DriverName, DriverPicker, NoCompany, PersonInline, RegPlate} from '../shared';
-import {CARD_GROUPS, cardState, Connection, formatDate, FuelCard, ImportBatch, money} from '../lib/types';
-import {useVehicles} from '../hooks/useVehicles';
+import api from '@/utils/axios';
+import {
+    applyRules,
+    CARD_GROUPS,
+    cardState,
+    Connection,
+    DriverLog,
+    formatDate,
+    FuelCard,
+    ImportBatch,
+    money,
+    Vehicle,
+    VehicleEvent,
+} from '../lib/types';
+import {importRows} from '../lib/requests';
 import {useDrivers} from '../hooks/useDrivers';
 
 type Section = 'cards' | 'reports';
@@ -60,9 +73,20 @@ const FuelCardsPage: React.FC = () => {
     const router = useRouter();
     const session = useSession();
     const user = session.data?.user as User & {company_id?: number | null; name?: string | null};
-    const store = useVehicles(user?.company_id, user?.name || 'You');
-    const employees = useDrivers(user?.company_id);
-    const {vehicles, loading} = store;
+    const companyId = user?.company_id;
+    const {drivers: employees, load: loadEmployees} = useDrivers();
+
+    const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+    const [cards, setCards] = useState<FuelCard[]>([]);
+    const [loading, setLoading] = useState(true);
+    // fills of the last 30 days, for the card totals
+    const [recentFuel, setRecentFuel] = useState<VehicleEvent[]>([]);
+    const [fuelImports, setFuelImports] = useState<ImportBatch[]>([]);
+    const [connections, setConnections] = useState<Connection[]>([]);
+    // read when the import opens: every record (duplicates, odometer check) and who drove what
+    const [allEvents, setAllEvents] = useState<VehicleEvent[]>([]);
+    const [driverLogs, setDriverLogs] = useState<DriverLog[]>([]);
+    const [navRefresh, setNavRefresh] = useState(0);
 
     const [section, setSection] = useState<Section>('cards');
     const [search, setSearch] = useState('');
@@ -73,10 +97,88 @@ const FuelCardsPage: React.FC = () => {
     const [toUndo, setToUndo] = useState<ImportBatch | null>(null);
 
     const monthAgo = dayjs().subtract(30, 'day').format('YYYY-MM-DD');
+
+    const loadCards = useCallback(async () => {
+        try {
+            const res = await api.get('vehicles/fuel-cards/get');
+            setCards(res.data?.info ?? []);
+        } catch {
+            // the API's message is already shown
+        }
+    }, []);
+
+    const loadRecentFuel = useCallback(async () => {
+        try {
+            const res = await api.get('vehicles/events/get', {params: {kind: 'fuel', from: monthAgo}});
+            setRecentFuel(res.data?.info ?? []);
+        } catch {
+            // the API's message is already shown
+        }
+    }, [monthAgo]);
+
+    const loadImports = useCallback(async () => {
+        try {
+            const res = await api.get('vehicles/imports/get', {params: {type: 'fuel'}});
+            setFuelImports(res.data?.info?.imports ?? []);
+        } catch {
+            // the API's message is already shown
+        }
+    }, []);
+
+    const loadImportChecks = useCallback(async () => {
+        try {
+            const [eventsRes, driversRes] = await Promise.all([
+                api.get('vehicles/events/get'),
+                api.get('vehicles/drivers/get'),
+            ]);
+            setAllEvents(eventsRes.data?.info ?? []);
+            setDriverLogs(driversRes.data?.info?.driver_logs ?? []);
+        } catch {
+            // the API's message is already shown
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!companyId) return;
+        setLoading(true);
+        // current vehicles (who fuels what, registration match) and the import sources
+        const loadVehicles = api
+            .get('vehicles/get')
+            .then((res) => {
+                applyRules(res.data?.data?.rules);
+                setVehicles(res.data?.info ?? []);
+            })
+            .catch(() => undefined);
+        const loadConnections = api
+            .get('vehicles/settings/get')
+            .then((res) => setConnections(res.data?.info?.connections ?? []))
+            .catch(() => undefined);
+        Promise.all([loadVehicles, loadConnections, loadCards(), loadRecentFuel(), loadImports()]).finally(() =>
+            setLoading(false),
+        );
+    }, [companyId, loadCards, loadRecentFuel, loadImports]);
+
+    useEffect(() => {
+        if (importOpen) loadImportChecks();
+    }, [importOpen, loadImportChecks]);
+
+    // the card form's person picker lists the company's people
+    useEffect(() => {
+        if (editing) loadEmployees();
+    }, [editing, loadEmployees]);
+
+    // after an import or undo: fills, reports, the checks and the Conflicts badge
+    const refreshImports = () => {
+        loadRecentFuel();
+        loadImports();
+        loadImportChecks();
+        setNavRefresh((n) => n + 1);
+    };
+
     const cardRows: CardRow[] = useMemo(
         () =>
-            store.cards.map((c) => {
-                const fills = store.events.filter(
+            cards.map((c) => {
+                const fills = recentFuel.filter(
                     (e) => e.kind === 'fuel' && e.card === c.number && e.date >= monthAgo,
                 );
                 return {
@@ -85,12 +187,12 @@ const FuelCardsPage: React.FC = () => {
                     cost30: fills.reduce((s, e) => s + (e.cost ?? 0), 0),
                     vehicles: c.driver_id
                         ? vehicles
-                              .filter((v) => v.driver_id === c.driver_id && v.status !== 'archived')
+                              .filter((v) => v.driver_id === c.driver_id)
                               .map((v) => v.registration)
                         : [],
                 };
             }),
-        [store.cards, store.events, vehicles, monthAgo],
+        [cards, recentFuel, vehicles, monthAgo],
     );
 
     const rows = useMemo(() => {
@@ -105,12 +207,12 @@ const FuelCardsPage: React.FC = () => {
         );
     }, [cardRows, search]);
 
-    const unlinked = store.cards.filter((c) => !c.driver_id && !c.blocked).length;
-    const expiring = store.cards.filter((c) => ['Expires soon', 'Expired'].includes(cardState(c).label)).length;
-    const fuelImports = store.imports
+    const unlinked = cards.filter((c) => !c.driver_id && !c.blocked).length;
+    const expiring = cards.filter((c) => ['Expires soon', 'Expired'].includes(cardState(c).label)).length;
+    const reports = fuelImports
         .filter((i) => i.id.startsWith('fuel'))
         .sort((a, b) => b.imported_at.localeCompare(a.imported_at) || b.id.localeCompare(a.id));
-    const sources = store.connections.filter((c) => c.connected && c.target === 'fuel');
+    const sources = connections.filter((c) => c.connected && c.target === 'fuel');
 
     const columnHelper = createColumnHelper<CardRow>();
     const columns = [
@@ -214,7 +316,7 @@ const FuelCardsPage: React.FC = () => {
     });
 
     const vehicleOn = (driverId: number, date: string) =>
-        store.driverLogs.find((l) => l.driver_id === driverId && l.from <= date && (l.to ?? '9999') >= date)
+        driverLogs.find((l) => l.driver_id === driverId && l.from <= date && (l.to ?? '9999') >= date)
             ?.vehicle_id ?? null;
 
     const sampleCsv = (_source: Connection) => {
@@ -233,7 +335,7 @@ const FuelCardsPage: React.FC = () => {
     const lastReading = (vehicleId: number, date: string) =>
         Math.max(
             0,
-            ...store.events
+            ...allEvents
                 .filter((e) => e.vehicle_id === vehicleId && e.date <= date && e.mileage)
                 .map((e) => e.mileage as number),
         );
@@ -272,14 +374,14 @@ const FuelCardsPage: React.FC = () => {
         };
         if (!date || !Number.isFinite(amount) || !(litres > 0))
             return {...base, vehicleId: null, status: 'invalid' as const, reason: 'Date, litres or amount missing'};
-        const duplicate = store.events.some(
+        const duplicate = allEvents.some(
             (e) => e.kind === 'fuel' && e.card === card && e.date === date && Math.abs((e.litres ?? 0) - litres) < 0.01,
         );
         if (duplicate) return {...base, vehicleId: null, status: 'duplicate' as const};
         const byReg = registration
             ? vehicles.find((v) => normaliseReg(v.registration) === normaliseReg(registration))
             : undefined;
-        const c = store.cards.find((x) => x.number === card);
+        const c = cards.find((x) => x.number === card);
         if (!c) return {...base, vehicleId: null, status: 'unlinked_card' as const, reason: 'Card not in your list'};
         if (c.driver_id) {
             const vid = vehicleOn(c.driver_id, date);
@@ -296,21 +398,8 @@ const FuelCardsPage: React.FC = () => {
     };
 
     const applyFuel = async (source: Connection, fileName: string, ready: PreviewRow[], skipped: PreviewRow[]) => {
-        const dates = [...ready, ...skipped]
-            .map((r) => r.date)
-            .filter(Boolean)
-            .sort();
-        const message = await store.applyImport(
-            {
-                connection_id: source.id,
-                source: source.name,
-                file_name: fileName,
-                period_from: dates[0] ?? '',
-                period_to: dates[dates.length - 1] ?? '',
-                rows: ready.length,
-                litres: ready.reduce((s, r) => s + (r.litres ?? 0), 0),
-                total: ready.reduce((s, r) => s + r.amount, 0),
-            },
+        const message = await importRows(
+            {source: source.name, file_name: fileName},
             // rows whose vehicle was chosen by hand get the same odometer check
             ready.map(checkOdometer).map((r) => ({
                 vehicle_id: r.vehicleId as number,
@@ -333,6 +422,7 @@ const FuelCardsPage: React.FC = () => {
             })),
             'fuel',
         );
+        refreshImports();
         toast.success(
             message ??
                 `${ready.length} fill${ready.length === 1 ? '' : 's'} imported${skipped.length ? `, ${skipped.length} added to conflicts` : ''}.`,
@@ -340,11 +430,11 @@ const FuelCardsPage: React.FC = () => {
         setSection('reports');
     };
 
-    if (store.noCompany) return <NoCompany />;
+    if (companyId === null) return <NoCompany />;
 
     return (
         <Box sx={FLEET_PAGE_SX}>
-            <FleetNav data={store} />
+            <FleetNav refresh={navRefresh} />
 
             <Stack
                 direction={{xs: 'column', sm: 'row'}}
@@ -391,8 +481,8 @@ const FuelCardsPage: React.FC = () => {
             </Stack>
 
             <Tabs value={section} onChange={(_, v: Section) => setSection(v)} sx={{px: 2, mt: 1}}>
-                <Tab value="cards" label={`Cards (${store.cards.length})`} />
-                <Tab value="reports" label={`Imported reports (${fuelImports.length})`} />
+                <Tab value="cards" label={`Cards (${cards.length})`} />
+                <Tab value="reports" label={`Imported reports (${reports.length})`} />
             </Tabs>
             <Divider />
 
@@ -400,7 +490,7 @@ const FuelCardsPage: React.FC = () => {
                 <>
                     <Grid container spacing={2} sx={{px: 2, pt: 2}}>
                         <Grid size={{xs: 6, md: 3}}>
-                            <StatTile tone="blue" label="Cards" value={store.cards.length} />
+                            <StatTile tone="blue" label="Cards" value={cards.length} />
                         </Grid>
                         <Grid size={{xs: 6, md: 3}}>
                             <StatTile
@@ -455,7 +545,7 @@ const FuelCardsPage: React.FC = () => {
             {section === 'reports' && (
                 <Box p={2}>
                     <RecordTable<ImportBatch>
-                        rows={fuelImports}
+                        rows={reports}
                         empty="No fuel reports imported yet."
                         columns={[
                             {
@@ -516,14 +606,24 @@ const FuelCardsPage: React.FC = () => {
             <CardDrawer
                 value={editing}
                 employees={employees}
-                numbers={store.cards.filter((c) => c.id !== editing?.id).map((c) => c.number)}
+                numbers={cards.filter((c) => c.id !== editing?.id).map((c) => c.number)}
                 onClose={() => setEditing(null)}
                 onSave={async (c) => {
                     try {
-                        await store.saveCard(c);
+                        const body = {
+                            number: c.number,
+                            holder: c.holder,
+                            driver_id: c.driver_id,
+                            group: c.group,
+                            expires: c.expires,
+                            blocked: c.blocked,
+                        };
+                        if (c.id) await api.post('vehicles/fuel-cards/update', {id: c.id, ...body});
+                        else await api.post('vehicles/fuel-cards/create', body);
                     } catch {
                         return;
                     }
+                    loadCards();
                     toast.success(c.id ? `Card •••• ${c.number} updated.` : `Card •••• ${c.number} added.`);
                     setEditing(null);
                 }}
@@ -534,7 +634,7 @@ const FuelCardsPage: React.FC = () => {
                 title="Import fuel report"
                 columnsHint="Use the supplier's Fuel Consumption Report (CSV): card number, date, litres and amount on each row. Odometer, site and registration are used when present. Only the last 6 digits of each card are kept."
                 sources={sources}
-                vehicles={vehicles.filter((v) => v.status !== 'archived')}
+                vehicles={vehicles}
                 sampleCsv={sampleCsv}
                 buildPreview={buildPreview}
                 onApply={applyFuel}
@@ -555,10 +655,11 @@ const FuelCardsPage: React.FC = () => {
                 onConfirm={async () => {
                     if (!toUndo) return;
                     try {
-                        await store.undoImport(toUndo.id);
+                        await api.post('vehicles/imports/undo', {import_id: toUndo.id});
                     } catch {
                         return;
                     }
+                    refreshImports();
                     toast.success('Import undone.');
                     setToUndo(null);
                 }}

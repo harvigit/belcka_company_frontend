@@ -1,5 +1,5 @@
 'use client';
-import React, {useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
     Alert,
     Box,
@@ -33,6 +33,7 @@ import dayjs from 'dayjs';
 import toast from 'react-hot-toast';
 import {useSession} from 'next-auth/react';
 import {User} from 'next-auth';
+import api from '@/utils/axios';
 import TablePaginationFooter from '@/app/components/common/TablePaginationFooter';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
 import InventoryTable from '../../inventory-new/shared/InventoryTable';
@@ -43,7 +44,6 @@ import FleetNav, {FLEET_PAGE_SX} from '../shared/fleet-nav';
 import {DriverName, FileLink, isImageFile, NoCompany, PersonInline, PhotoThumbs, RegPlate} from '../shared';
 import {StatTile} from '../shared/common';
 import {EVENT_KINDS, EXPENSE_STATUS, ExpenseStatus, formatDate, money, VehicleEvent} from '../lib/types';
-import {useVehicles} from '../hooks/useVehicles';
 
 type View = ExpenseStatus | 'all';
 
@@ -54,10 +54,11 @@ const describe = (e: VehicleEvent) =>
 
 const Expenses: React.FC = () => {
     const session = useSession();
-    const user = session.data?.user as User & {company_id?: number | null; id?: number; name?: string | null};
-    const store = useVehicles(user?.company_id, user?.name || 'You');
-    const {vehicles, loading} = store;
-    const byId = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
+    const user = session.data?.user as User & {company_id?: number | null; id?: number};
+    const companyId = user?.company_id;
+    const [expenses, setExpenses] = useState<VehicleEvent[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [navRefresh, setNavRefresh] = useState(0);
 
     const [view, setView] = useState<View>('pending');
     const [search, setSearch] = useState('');
@@ -69,10 +70,51 @@ const Expenses: React.FC = () => {
     const [toReject, setToReject] = useState<number[]>([]);
     const [reason, setReason] = useState('');
 
+    // Expenses are what drivers send from the app (status 'any': only records with an approval state).
+    const loadExpenses = useCallback(async () => {
+        if (!companyId) return;
+        try {
+            const res = await api.get('vehicles/events/get', {params: {status: 'any'}});
+            setExpenses(res.data?.info ?? []);
+        } catch {
+            // the API's message is already shown
+        }
+    }, [companyId]);
+
+    useEffect(() => {
+        if (!companyId) {
+            if (companyId === null) setLoading(false);
+            return;
+        }
+        setLoading(true);
+        loadExpenses().finally(() => setLoading(false));
+    }, [companyId, loadExpenses]);
+
+    // after a decision: the list and the tab count
+    const refresh = () => {
+        loadExpenses();
+        setNavRefresh((n) => n + 1);
+    };
+
+    // only expenses still waiting can be decided
+    const decideExpenses = async (ids: number[], approve: boolean, reason = '') => {
+        const waiting = expenses.filter((e) => ids.includes(e.id) && e.status === 'pending').map((e) => e.id);
+        if (!waiting.length) return;
+        await api.post('vehicles/events/decide', {event_ids: waiting.join(','), approve, reason});
+        refresh();
+    };
+
+    const reopenExpense = async (id: number) => {
+        const e = expenses.find((x) => x.id === id);
+        if (!e || !e.status || e.status === 'pending') return;
+        await api.post('vehicles/events/reopen', {id});
+        refresh();
+    };
+
     // Expenses are what drivers send from the app (they have a status).
     const all = useMemo(
-        () => store.events.filter((e) => e.status).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id),
-        [store.events],
+        () => expenses.filter((e) => e.status).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id),
+        [expenses],
     );
     const pending = all.filter((e) => e.status === 'pending');
     const monthStart = dayjs().startOf('month').format('YYYY-MM-DD');
@@ -89,7 +131,7 @@ const Expenses: React.FC = () => {
             if (filters.vehicle && String(e.vehicle_id) !== filters.vehicle) return false;
             if (!term) return true;
             return [
-                byId.get(e.vehicle_id)?.registration ?? '',
+                e.registration ?? '',
                 e.submitted_by ?? '',
                 e.supplier,
                 e.note,
@@ -99,12 +141,12 @@ const Expenses: React.FC = () => {
                 .toLowerCase()
                 .includes(term);
         });
-    }, [all, view, filters, search, byId]);
+    }, [all, view, filters, search]);
 
     const selectedPending = [...selected].filter((id) => pending.some((p) => p.id === id));
 
     const approve = async (ids: number[]) => {
-        await store.decideExpenses(ids, true);
+        await decideExpenses(ids, true);
         toast.success(ids.length > 1 ? `${ids.length} expenses approved.` : 'Expense approved.');
         setSelected(new Set());
         setOpenId(null);
@@ -115,7 +157,7 @@ const Expenses: React.FC = () => {
             toast.error('Please add a reason for rejecting!');
             return;
         }
-        await store.decideExpenses(toReject, false, reason.trim());
+        await decideExpenses(toReject, false, reason.trim());
         toast.success(toReject.length > 1 ? `${toReject.length} expenses rejected.` : 'Expense rejected.');
         setToReject([]);
         setReason('');
@@ -134,12 +176,12 @@ const Expenses: React.FC = () => {
                 </Typography>
             ),
         }),
-        columnHelper.accessor((e) => byId.get(e.vehicle_id)?.registration ?? '', {
+        columnHelper.accessor((e) => e.registration ?? '', {
             id: 'vehicle',
             header: 'Vehicle',
             cell: ({row}) => (
                 <Box sx={{pl: 1}}>
-                    <RegPlate registration={byId.get(row.original.vehicle_id)?.registration ?? '-'} />
+                    <RegPlate registration={row.original.registration ?? '-'} />
                 </Box>
             ),
         }),
@@ -273,16 +315,17 @@ const Expenses: React.FC = () => {
     });
 
     const open = all.find((e) => e.id === openId) ?? null;
-    const vehicleOptions = vehicles
-        .filter((v) => all.some((e) => e.vehicle_id === v.id))
-        .map((v) => ({value: String(v.id), label: v.registration}));
+    // the vehicles that have an expense
+    const vehicleOptions = [...new Map(all.map((e) => [e.vehicle_id, e.registration ?? ''])).entries()].map(
+        ([id, registration]) => ({value: String(id), label: registration}),
+    );
     const kindOptions = [...new Set(all.map((e) => e.kind))].map((k) => ({value: k, label: EVENT_KINDS[k].label}));
 
-    if (store.noCompany) return <NoCompany />;
+    if (companyId === null) return <NoCompany />;
 
     return (
         <Box sx={FLEET_PAGE_SX}>
-            <FleetNav data={store} />
+            <FleetNav refresh={navRefresh} />
 
             <Box px={2} pt={2}>
                 <Typography variant="h5" fontWeight={700}>
@@ -424,7 +467,7 @@ const Expenses: React.FC = () => {
                     <DialogTitle>
                         <Stack direction="row" spacing={1} alignItems="center">
                             <span>{EVENT_KINDS[open.kind].label}</span>
-                            <RegPlate registration={byId.get(open.vehicle_id)?.registration ?? '-'} />
+                            <RegPlate registration={open.registration ?? '-'} />
                         </Stack>
                     </DialogTitle>
                     <DialogContent>
@@ -541,7 +584,7 @@ const Expenses: React.FC = () => {
                                         sx={{mr: 'auto'}}
                                         startIcon={<IconArrowBackUp size={16} />}
                                         onClick={async () => {
-                                            await store.reopenExpense(open.id);
+                                            await reopenExpense(open.id);
                                             toast.success('Moved back to Waiting for approval.');
                                             setOpenId(null);
                                             setView('pending');

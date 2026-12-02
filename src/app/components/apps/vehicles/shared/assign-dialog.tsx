@@ -1,8 +1,7 @@
 'use client';
 import React, {useEffect, useState} from 'react';
 import {Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography} from '@mui/material';
-import {Vehicle} from '../lib/types';
-import {DriverOption} from '../hooks/useVehicles';
+import {DriverOption, Vehicle} from '../lib/types';
 import {DriverName, DriverPicker, RegPlate} from '.';
 import {busyExcept} from '../hooks/useVehicleEditor';
 

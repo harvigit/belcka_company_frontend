@@ -1,24 +1,29 @@
 'use client';
-import {useEffect, useState} from 'react';
+import {useCallback, useMemo, useRef, useState} from 'react';
 import api from '@/utils/axios';
-import {DriverOption} from './useVehicles';
+import {DriverOption} from '../lib/types';
 
-export function useDrivers(companyId?: number | null) {
+// Company members for the driver pickers, read the first time a picker opens (load).
+// load(true) reads them again after a driver change, so the busy list stays right.
+export function useDrivers() {
     const [drivers, setDrivers] = useState<DriverOption[]>([]);
+    const requested = useRef(false);
 
-    useEffect(() => {
-        if (!companyId) {
-            setDrivers([]);
-            return;
-        }
-        let cancelled = false;
+    const load = useCallback((again = false) => {
+        if (requested.current && !again) return;
+        requested.current = true;
         api.get('vehicles/get-drivers')
-            .then((res) => !cancelled && setDrivers(res.data?.info ?? []))
-            .catch(() => undefined); // the API's message is already shown
-        return () => {
-            cancelled = true;
-        };
-    }, [companyId]);
+            .then((res) => setDrivers(res.data?.info ?? []))
+            .catch(() => {
+                requested.current = false; // the API's message is already shown; try again next time
+            });
+    }, []);
 
-    return drivers;
+    // A driver drives one vehicle at a time: driver id -> registration of the vehicle they drive.
+    const busyDriverIds = useMemo(
+        () => new Map(drivers.filter((d) => d.drives).map((d) => [d.id, d.drives as string])),
+        [drivers],
+    );
+
+    return {drivers, busyDriverIds, load};
 }
