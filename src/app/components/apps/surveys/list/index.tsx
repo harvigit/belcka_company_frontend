@@ -7,9 +7,6 @@ import {
   Divider,
   Grid,
   IconButton,
-  ListItemIcon,
-  Menu,
-  MenuItem,
   Stack,
   Tooltip,
   Typography,
@@ -21,7 +18,6 @@ import {
   IconClipboardList,
   IconClockHour4,
   IconCurrencyPound,
-  IconDotsVertical,
   IconEdit,
   IconEye,
   IconFileDiff,
@@ -58,6 +54,7 @@ import { STATUS_META, SurveyOptions, SurveyRow, longDate } from "./types";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
 import SearchField from "@/app/components/apps/surveys/shared/SearchField";
 import { WARN_TEXT } from "@/app/components/apps/surveys/shared/colors";
+import { usePageTitle } from "../shared/usePageTitle";
 
 const columnHelper = createColumnHelper<SurveyRow>();
 type Tile = "all" | "draft" | "assigned" | "in_progress" | "review" | "completed" | "awaiting" | "vo";
@@ -79,9 +76,10 @@ const NEXT_ICON: Record<NonNullable<SurveyRow["next_step"]>["kind"], React.React
 };
 const text = (v?: string | null) => <Typography className="f-14">{v || "-"}</Typography>;
 
-// Surveys: cards, then the list with search, filters and columns. The office manages surveys here (each row's ⋮ menu
-// starts with the next step); a surveyor who opens the web sees only their own surveys, view only.
+// Surveys: cards, then the list with search, filters and columns. The office manages surveys here (View / Edit / Delete on
+// each row, plus a button for the next step when there is one); a surveyor who opens the web sees only their own surveys, view only.
 const SurveyList: React.FC = () => {
+  usePageTitle("Surveys");
   const session = useSession();
   const router = useRouter();
   const openSurvey = (id: number) => router.push(`/apps/surveys/view/${id}`);
@@ -97,7 +95,6 @@ const SurveyList: React.FC = () => {
   const [counts, setCounts] = useState<Record<Tile, number>>({ all: 0, draft: 0, assigned: 0, in_progress: 0, review: 0, completed: 0, awaiting: 0, vo: 0 });
   const [manage, setManage] = useState<boolean | null>(null);
   const [settingsEdit, setSettingsEdit] = useState(false);
-  const [menu, setMenu] = useState<{ anchor: HTMLElement; row: SurveyRow } | null>(null);
   const [loading, setLoading] = useState(true);
   const [tile, setTile] = useState<Tile>("all");
   const [searchTerm, setSearchTerm] = useState("");
@@ -244,12 +241,14 @@ const SurveyList: React.FC = () => {
                 </IconButton>
               </span>
             </Tooltip>
-            <Tooltip title={next ? `Next: ${next.label}` : "More actions"}>
-              <IconButton aria-label="More actions" aria-haspopup="menu" onClick={(e) => setMenu({ anchor: e.currentTarget, row: row.original })} sx={{ position: "relative" }}>
-                <IconDotsVertical size={18} />
-                {next && <Box sx={{ position: "absolute", top: 4, right: 4, width: 8, height: 8, borderRadius: "50%", bgcolor: "#f59e0b", boxShadow: "0 0 0 2px #fff" }} />}
-              </IconButton>
-            </Tooltip>
+            {next && (
+              <Tooltip title={`Next: ${next.label}`}>
+                <IconButton color="primary" aria-label={next.label} onClick={() => runNext(row.original)} sx={{ position: "relative" }}>
+                  {NEXT_ICON[next.kind]}
+                  <Box sx={{ position: "absolute", top: 4, right: 4, width: 8, height: 8, borderRadius: "50%", bgcolor: "#f59e0b", boxShadow: "0 0 0 2px #fff" }} />
+                </IconButton>
+              </Tooltip>
+            )}
               </>
             )}
           </Stack>
@@ -289,7 +288,7 @@ const SurveyList: React.FC = () => {
 
   const hasFilters = !!(searchTerm.trim() || filters.project_id || filters.surveyor_id || tile !== "all");
 
-  // The ⋮ menu's first item. Review steps open the survey's QS pricing tab, Mark client approved opens its popup here, a variation opens the survey page.
+  // The row's next-step button. Review steps open the survey's QS pricing tab, Mark client approved opens its popup here, a variation opens the survey page.
   const runNext = async (row: SurveyRow) => {
     const next = row.next_step;
     if (!next) return;
@@ -382,9 +381,9 @@ const SurveyList: React.FC = () => {
                 <>No surveyor = <b>Draft</b>. With a surveyor it is <b>Assigned</b> and appears in that surveyor&apos;s app. You can edit, assign or delete it until the surveyor starts.</>,
                 <>The surveyor inspects every element in the app (<b>Work needed</b>, <b>No work</b> or <b>Not accessible</b>, with photos) and submits it. It then shows under <b>Submitted / QS</b>.</>,
                 <>The QS prices it on the survey page (<b>QS pricing</b> tab), can send it back for <b>rework</b>, and <b>approves</b> it. Approving issues the Photo Survey Report and the Priced SOW.</>,
-                <>An approved survey waits under <b>Awaiting client</b> until you record the client&apos;s approval (⋮ › <b>Mark client approved</b>).</>,
+                <>An approved survey waits under <b>Awaiting client</b> until you record the client&apos;s approval (the <b>✓</b> button on its row: <b>Mark client approved</b>).</>,
                 <>Extra or removed work after approval is a <b>variation</b> (VO-001, VO-002 …), made on the survey page. The surveyor checks it in the app, then it shows under <b>VOs to price</b>.</>,
-                <>The tiles filter the list. In ⋮ the <b>next step</b> of each survey is ready to click (e.g. Start review, Price VO-001).</>,
+                <>The tiles filter the list. When a survey has a <b>next step</b> (e.g. Start review, Price VO-001), its row shows a button with an orange dot for it.</>,
                 <>⚙ <b>Settings</b> holds the templates, NHF rates and units. Only a company admin can change them.</>,
               ]
         }
@@ -406,61 +405,6 @@ const SurveyList: React.FC = () => {
       )}
       <Divider />
       <TablePaginationFooter table={table} totalRows={totalRows} />
-
-      <Menu anchorEl={menu?.anchor} open={!!menu} onClose={() => setMenu(null)} anchorOrigin={{ vertical: "bottom", horizontal: "right" }} transformOrigin={{ vertical: "top", horizontal: "right" }}>
-        {menu?.row.next_step && [
-          <Typography key="h" variant="caption" color="textSecondary" fontWeight={700} sx={{ px: 2, pt: 0.5, display: "block", textTransform: "uppercase", letterSpacing: ".04em" }}>
-            Next step
-          </Typography>,
-          <MenuItem
-            key="n"
-            onClick={() => {
-              const r = menu.row;
-              setMenu(null);
-              runNext(r);
-            }}
-            sx={{ color: "primary.main", fontWeight: 600 }}
-          >
-            <ListItemIcon sx={{ color: "primary.main" }}>{NEXT_ICON[menu.row.next_step.kind]}</ListItemIcon>
-            {menu.row.next_step.label}
-          </MenuItem>,
-          <Divider key="d" />,
-        ]}
-        <MenuItem
-          onClick={() => {
-            const r = menu!.row;
-            setMenu(null);
-            openSurvey(r.id);
-          }}
-        >
-          <ListItemIcon><IconEye size={18} /></ListItemIcon>
-          View survey
-        </MenuItem>
-        <MenuItem
-          disabled={!menu?.row.editable}
-          onClick={() => {
-            const r = menu!.row;
-            setMenu(null);
-            setFormFor({ id: r.id });
-          }}
-        >
-          <ListItemIcon><IconEdit size={18} /></ListItemIcon>
-          Edit
-        </MenuItem>
-        <Divider />
-        <MenuItem
-          disabled={!menu?.row.editable}
-          sx={{ color: "error.main" }}
-          onClick={() => {
-            const r = menu!.row;
-            setMenu(null);
-            setToDelete(r);
-          }}
-        >
-          <ListItemIcon sx={{ color: "error.main" }}><IconTrash size={18} /></ListItemIcon>
-          Delete
-        </MenuItem>
-      </Menu>
 
       <SurveyForm
         open={!!formFor}
