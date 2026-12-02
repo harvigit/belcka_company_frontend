@@ -63,6 +63,8 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
                         type="date"
                         value={formData[name]}
                         onChange={(e: any) => set(name, e.target.value)}
+                        // without a max the browser lets the year run past 4 digits (e.g. 62027)
+                        slotProps={{htmlInput: {min: '1900-01-01', max: '9999-12-31'}}}
                         fullWidth
                         error={!!errors[name]}
                         helperText={errors[name] ?? (expired ? 'This date has passed: it will show as overdue.' : hint)}
@@ -226,12 +228,12 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
             <SectionTitle>Due dates</SectionTitle>
             {isPrivate && (
                 <Alert severity="info">
-                    Private cars only need a valid MOT and insurance. Road tax and service are not tracked.
+                    Private cars only need a valid MOT. Insurance, road tax and service are not tracked.
                 </Alert>
             )}
             <Stack direction="row" spacing={2}>
                 {dateField('mot_due', 'MOT until', 'New car: when its first MOT is due')}
-                {dateField('insurance_due', 'Insurance until', 'End date on the certificate')}
+                {isPrivate ? <Box flex={1} /> : dateField('insurance_due', 'Insurance until', 'End date on the certificate')}
             </Stack>
             {!isPrivate && (
                 <Stack direction="row" spacing={2}>

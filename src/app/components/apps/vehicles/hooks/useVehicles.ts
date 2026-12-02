@@ -337,7 +337,7 @@ function useVehiclesStore(companyId?: number | null) {
             status: form.status,
             driver_id: driver?.id ?? null,
             mot_due: form.mot_due,
-            insurance_due: form.insurance_due,
+            insurance_due: form.type === 'private' ? '' : form.insurance_due,
             tax_due: form.type === 'private' ? '' : form.tax_due,
             gps_tracker: form.gps_tracker.trim(),
             notes: form.notes.trim(),

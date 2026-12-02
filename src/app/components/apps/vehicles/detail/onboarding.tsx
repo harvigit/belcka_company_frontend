@@ -36,7 +36,7 @@ const OnboardingTab: React.FC<OnboardingTabProps> = ({vehicle, onboardings, read
     if (vehicle.type === 'private') {
         return (
             <Alert severity="info">
-                Onboarding is for company vehicles. A private car only needs a valid MOT and insurance.
+                Onboarding is for company vehicles. A private car only needs a valid MOT.
             </Alert>
         );
     }

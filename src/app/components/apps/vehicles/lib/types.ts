@@ -805,7 +805,7 @@ export const VEHICLE_TYPES: {
         value: 'private',
         label: 'Private · expenses allowed',
         short: 'Private car',
-        hint: "Employee's own car. Only MOT and insurance are tracked; the driver claims business mileage.",
+        hint: "Employee's own car. Only the MOT is tracked; the driver claims business mileage.",
     },
 ];
 
@@ -858,14 +858,12 @@ export interface DueItem {
     state: DueState;
 }
 
-// Dates that apply to the vehicle: private cars only need MOT and insurance.
+// Dates that apply to the vehicle: private cars only need the MOT.
 export const dueItems = (v: Vehicle): DueItem[] => {
-    const items: {label: string; date: string}[] = [
-        {label: 'MOT', date: v.mot_due},
-        {label: 'Insurance', date: v.insurance_due},
-    ];
+    const items: {label: string; date: string}[] = [{label: 'MOT', date: v.mot_due}];
     if (v.type !== 'private') {
         items.push(
+            {label: 'Insurance', date: v.insurance_due},
             {label: 'Road tax', date: v.tax_due},
             {label: 'Service', date: v.service_due},
             {label: 'Tyre check', date: v.tyre_check_due ?? ''},
