@@ -34,6 +34,7 @@ import { SearchMultiSelect, SearchSelect } from "@/app/components/apps/surveys/s
 import CustomTextField from "@/app/components/forms/theme-elements/CustomTextField";
 import { NhfSheet, apiMessage, money, uomLabel } from "../nhf-rates/types";
 import Chip from "@/app/components/apps/surveys/shared/SurveyChip";
+import { plural } from "./types";
 
 type Mapping = { room: number; groups: number[]; works: number; code: number; uom: number; qty: number; comment: number; rate: number };
 type SowNode = { kind: string; name: string; children: SowNode[]; elements: { name: string; code: string | null; uom: string | null }[] };
@@ -308,7 +309,7 @@ const ImportTemplateDialog: React.FC<Props> = ({ open, templateNames, onClose, o
             ) : (
               <>
                 <Alert severity="success">
-                  Found {p.stats.rooms} areas, {p.stats.groups} groups and {p.stats.elements.toLocaleString("en-GB")} elements with this mapping.
+                  Found {plural(p.stats.rooms, "area")}, {plural(p.stats.groups, "group")} and {plural(p.stats.elements, "element")} with this mapping.
                 </Alert>
                 {p.sample.length > 0 && (
                   <>

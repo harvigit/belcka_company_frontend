@@ -156,7 +156,8 @@ export const ElementDrawer: React.FC<{
       setPlace(nodeId);
       setMode("nhf");
       setPicked(null);
-      setF({ ...emptyForm, uom: defaultUnit(), addTo: newestSheet ? String(newestSheet.id) : "" });
+      // a custom element stays in this template unless the user picks an NHF sheet (no sheet chosen for them)
+      setF({ ...emptyForm, uom: defaultUnit(), addTo: "" });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, element, nodeId]);
@@ -212,7 +213,8 @@ export const ElementDrawer: React.FC<{
     } else {
       setMode("custom");
       setPicked(null);
-      setF((x) => ({ ...x, code: s.code ?? "", addTo: newestSheet ? String(newestSheet.id) : "" }));
+      // a skipped row with a code: offer to add that code to the newest NHF sheet; without a code, this template only
+      setF((x) => ({ ...x, code: s.code ?? "", addTo: s.code && newestSheet ? String(newestSheet.id) : "" }));
     }
   };
   const dismissSkipped = async (s: TplSkipped) => {

@@ -360,8 +360,8 @@ export const ApproveDialog: React.FC<Common> = ({ d, onClose, onDone }) => {
         {row("Revised total after approval", money(s.revised), true)}
         <Checks
           lines={[
-            `${plural(works + omits, "priced line")} (${works} works, ${omits} omitted)${none ? ` · ${none} checked with no works` : ""}`,
-            `${d.variation.files.length ? `Documents: ${d.variation.files.map((f) => f.name).join(", ")}` : "No documents attached"}${photos ? ` · ${photos} photos from the surveyor` : ""}`,
+            `${plural(works + omits, "priced line")} (${plural(works, "work")}, ${omits} omitted)${none ? ` · ${none} checked with no works` : ""}`,
+            `${d.variation.files.length ? `Documents: ${d.variation.files.map((f) => f.name).join(", ")}` : "No documents attached"}${photos ? ` · ${plural(photos, "photo")} from the surveyor` : ""}`,
             `${d.variation.label} is locked and added to the current total. Its document v1 is issued. Then record the client’s approval with Mark client approved.`,
           ]}
         />

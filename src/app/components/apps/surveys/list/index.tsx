@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -68,6 +68,7 @@ const TILES: { key: Tile; label: string; icon: React.ReactNode; color: keyof typ
   { key: "awaiting", label: "Awaiting client", icon: <IconClockHour4 size={22} />, color: "warning", hint: "Completed; the client's approval is not recorded yet" },
   { key: "vo", label: "VOs to price", icon: <IconFileDiff size={22} />, color: "secondary", hint: "A variation is waiting for the QS" },
 ];
+const SURVEYOR_HIDDEN: Tile[] = ["draft", "awaiting", "vo"];
 const NEXT_ICON: Record<NonNullable<SurveyRow["next_step"]>["kind"], React.ReactNode> = {
   start_review: <IconCurrencyPound size={18} />,
   continue_review: <IconCurrencyPound size={18} />,
@@ -120,12 +121,18 @@ const SurveyList: React.FC = () => {
     loadOptions();
   }, [loadOptions]);
 
+  // The shared table hook moves back to page 1 when the search / filters change, but calls this fetch before the new page
+  // is set, so it would still ask for the old page (empty list). A changed query always asks for page 1.
+  const lastQuery = useRef("");
   const fetchSurveys = async () => {
     setLoading(true);
     try {
+      const query = JSON.stringify([tile, searchTerm.trim(), filters]);
+      const page = query === lastQuery.current ? pagination.pageIndex + 1 : 1;
+      lastQuery.current = query;
       const params = new URLSearchParams({
         tile,
-        page: String(pagination.pageIndex + 1),
+        page: String(page),
         limit: String(pagination.pageSize),
         ...(searchTerm.trim() ? { search: searchTerm.trim() } : {}),
         ...(filters.project_id ? { project_id: filters.project_id } : {}),
@@ -228,14 +235,15 @@ const SurveyList: React.FC = () => {
             {manage && (
               <>
             <Tooltip title={ed ? "Edit" : "Started surveys cannot be edited"}>
-              <span>
+              {/* the span keeps the tooltip on a disabled button; a click on it must not open the row */}
+              <span onClick={(e) => e.stopPropagation()}>
                 <IconButton color="primary" disabled={!ed} onClick={() => setFormFor({ id: row.original.id })}>
                   <IconEdit size={18} />
                 </IconButton>
               </span>
             </Tooltip>
             <Tooltip title={ed ? "Delete" : "Started surveys cannot be deleted"}>
-              <span>
+              <span onClick={(e) => e.stopPropagation()}>
                 <IconButton color="error" disabled={!ed} onClick={() => setToDelete(row.original)}>
                   <IconTrash size={18} />
                 </IconButton>
@@ -319,8 +327,18 @@ const SurveyList: React.FC = () => {
         </Box>
       </Stack>
 
-      <Box sx={{ px: 2, pt: 2, pb: 1, display: "grid", gap: 2, gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(4, 1fr)", xl: "repeat(8, 1fr)" } }}>
-        {TILES.map((t) => (
+      <Box
+        sx={{
+          px: 2,
+          pt: 2,
+          pb: 1,
+          display: "grid",
+          gap: 2,
+          gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: manage === false ? "repeat(3, 1fr)" : "repeat(4, 1fr)", xl: manage === false ? "repeat(5, 1fr)" : "repeat(8, 1fr)" },
+        }}
+      >
+        {/* a surveyor (view only) has no drafts, client approvals or variations to price: only their own work tiles */}
+        {TILES.filter((t) => manage !== false || !SURVEYOR_HIDDEN.includes(t.key)).map((t) => (
           <Box key={t.key}>
             <StatCard
               icon={t.icon}

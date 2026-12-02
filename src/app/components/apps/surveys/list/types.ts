@@ -76,7 +76,7 @@ export type SurveyDetail = {
   id: number;
   reference: string;
   title: string;
-  project: { id: number; name: string; code: string | null; uplift_percent: number } | null;
+  project: { id: number; name: string; code: string | null; uplift_percent: number | null } | null; // uplift: null for a surveyor (no prices)
   address: { id: number; name: string } | null;
   template_id: number | null;
   template_name: string | null;
