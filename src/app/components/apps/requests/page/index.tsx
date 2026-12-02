@@ -60,6 +60,7 @@ import RejectReasonDialog from "@/app/components/common/RejectReasonDialog";
 import { orderBillingDiffs, prepareDisplayDiffs } from "@/utils/diffDisplay";
 import {
   REQUEST_MESSAGE_TRANSLATION_KEYS,
+  formatRequestedOn,
   getRequestHref,
   getStatusColor,
   getStatusKey,
@@ -646,7 +647,7 @@ export default function RequestsPage() {
                       color="text.secondary"
                       flexShrink={0}
                     >
-                      {work.date_added}
+                      {formatRequestedOn(work.date_added)}
                     </Typography>
                   </Box>
                   <Box
@@ -827,7 +828,7 @@ export default function RequestsPage() {
                   icon={<IconCalendar size={16} />}
                   label={t("Requested on")}
                 >
-                  {work.date_added || "—"}
+                  {formatRequestedOn(work.date_added) || "—"}
                 </DetailRow>
                 <DetailRow
                   icon={<IconNotes size={16} />}
@@ -1214,6 +1215,10 @@ export default function RequestsPage() {
                       color: "text.primary",
                       bgcolor: "background.paper",
                     }),
+                    // Hover turns the button primary, so lighten the count to keep it readable.
+                    "&:hover .pending-count": {
+                      bgcolor: "rgba(255,255,255,0.25)",
+                    },
                   }}
                 >
                   {t(tab.label)}
@@ -1221,6 +1226,7 @@ export default function RequestsPage() {
                   {tab.key === "pending" && (
                     <Box
                       component="span"
+                      className="pending-count"
                       sx={{
                         ml: 1,
                         px: 0.75,

@@ -44,6 +44,10 @@ export const getStatusKey = (work: any) =>
 export const getStatusColor = (work: any) =>
   STATUS_COLOR[getStatusKey(work)] || "#757575";
 
+// date_added is a date-only column, so the API's "HH:mm" suffix is always 00:00.
+export const formatRequestedOn = (value?: string) =>
+  value ? value.replace(/\s+\d{1,2}:\d{2}$/, "") : value;
+
 export const getTypeColor = (work: any) =>
   TYPE_COLOR[work?.type_name] || "#757575";
 
