@@ -44,7 +44,7 @@ type Option = {
     name?: string;
     title?: string;
     project_id?: number | null;
-    is_transport_category?: boolean;
+    is_vehicle_category?: boolean;
     show_in_lists?: boolean;
 };
 
@@ -190,7 +190,7 @@ const ExpenseDetailsDrawer = ({open, onClose, expense, projects = [], addresses 
         () => categories.find((item) => String(item.id) === String(form.expense_category_id)) || null,
         [categories, form.expense_category_id],
     );
-    const isTransportCategory = selectedCategory?.is_transport_category === true;
+    const isVehicleCategory = selectedCategory?.is_vehicle_category === true;
     // Edit options come from the add-expense resources; cases switched off on the cases list are
     // hidden, except the one this expense already uses.
     const addressOptions = useMemo(() => {
@@ -345,7 +345,7 @@ const ExpenseDetailsDrawer = ({open, onClose, expense, projects = [], addresses 
             toast.error('Project, address and category are required');
             return;
         }
-        if (isTransportCategory && !form.car_register_number.trim()) {
+        if (isVehicleCategory && !form.car_register_number.trim()) {
             toast.error('Please enter the car registration number');
             return;
         }
@@ -363,7 +363,7 @@ const ExpenseDetailsDrawer = ({open, onClose, expense, projects = [], addresses 
             payload.append('note', form.note);
             payload.append(
                 'car_register_number',
-                isTransportCategory ? form.car_register_number.trim() : '',
+                isVehicleCategory ? form.car_register_number.trim() : '',
             );
 
             const res = await api.post('expense/edit-expense', payload, {
@@ -754,7 +754,7 @@ const ExpenseDetailsDrawer = ({open, onClose, expense, projects = [], addresses 
                                             />
                                         </EditFieldRow>
 
-                                        {isTransportCategory && (
+                                        {isVehicleCategory && (
                                             <EditFieldRow label="Car Register Number">
                                                 <TextField
                                                     value={form.car_register_number}

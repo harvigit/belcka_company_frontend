@@ -95,7 +95,6 @@ const TablePagination = () => {
     id: 0,
     name: "",
     company_id: company?.company_id,
-    is_transport_category: false,
   });
 
   const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {

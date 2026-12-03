@@ -84,6 +84,7 @@ import ExpenseDetailsDrawer from './components/ExpenseDetailsDrawer';
 import VehicleExpenseDialog from './components/VehicleExpenseDialog';
 import ExpenseStatusBadge from './components/ExpenseStatusBadge';
 import BookkeeperStatusBadge from '@/app/components/common/BookkeeperStatusBadge';
+import {RegPlate} from '@/app/components/apps/vehicles/shared';
 
 type ExpenseRow = ExpenseApiRow;
 
@@ -605,6 +606,18 @@ const ExpenseList = ({
                 );
             },
             enableSorting: true,
+        }),
+
+        // the car registration given with the expense, shown like on Vehicles > Expenses
+        columnHelper.accessor('car_register_number', {
+            id: 'car_register_number',
+            header: 'Vehicle number',
+            cell: (info: any) => {
+                const value = (info.getValue() ?? '').trim();
+
+                return value ? <RegPlate registration={value} /> : <Typography className="f-14">-</Typography>;
+            },
+            enableSorting: false,
         }),
 
         columnHelper.accessor('receipt_date', {

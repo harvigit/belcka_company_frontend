@@ -56,7 +56,6 @@ export type ExpenseCategoryList = {
   id: number;
   name: string;
   company_name?: string;
-  is_transport_category?: boolean;
   is_vehicle_category?: boolean;
   image_url?: string;
   thumb_url?: string;
@@ -116,7 +115,6 @@ const TablePagination = () => {
     id: 0,
     name: "",
     company_id: company?.company_id,
-    is_transport_category: false,
     is_vehicle_category: false,
     image: null,
   });
@@ -153,7 +151,6 @@ const TablePagination = () => {
     setFormData({
       name: "",
       company_id: company?.company_id,
-      is_transport_category: false,
       is_vehicle_category: false,
     });
     setDrawerOpen(true);
@@ -166,7 +163,6 @@ const TablePagination = () => {
       const payload = new FormData();
       payload.append("name", formData.name);
       payload.append("company_id", String(formData.company_id));
-      payload.append("is_transport_category", String(formData.is_transport_category));
       payload.append("is_vehicle_category", String(!!formData.is_vehicle_category));
       
       if (formData.image) {
@@ -182,7 +178,6 @@ const TablePagination = () => {
           id: 0,
           name: "",
           company_id: company?.company_id,
-          is_transport_category: false,
           is_vehicle_category: false,
           image: null,
         });
@@ -205,7 +200,6 @@ const TablePagination = () => {
       payload.append("id", String(formData.id));
       payload.append("name", formData.name);
       payload.append("company_id", String(formData.company_id));
-      payload.append("is_transport_category", String(formData.is_transport_category));
       payload.append("is_vehicle_category", String(!!formData.is_vehicle_category));
       
       if (formData.image) {
@@ -221,7 +215,6 @@ const TablePagination = () => {
           id: 0,
           name: "",
           company_id: company?.company_id,
-          is_transport_category: false,
           is_vehicle_category: false,
           image: null,
         });
@@ -240,13 +233,12 @@ const TablePagination = () => {
 
   const handleCategoryToggle = async (
     id: number,
-    field: "is_transport_category" | "is_vehicle_category",
+    field: "is_vehicle_category",
     currentValue: boolean,
   ) => {
     if (togglingIds.has(id)) return;
 
     setTogglingIds((prev) => new Set(prev).add(id));
-    const label = field === "is_vehicle_category" ? "Vehicle" : "Transport";
 
     try {
       const payload = {
@@ -261,13 +253,13 @@ const TablePagination = () => {
       );
 
       if (result.data.IsSuccess === true) {
-        toast.success(`${label} category status updated successfully`);
+        toast.success("Vehicle category status updated successfully");
         fetchExpenseCategories();
       } else {
         toast.error(result.data.message || "Failed to update");
       }
     } catch (error) {
-      toast.error(`Failed to update ${label.toLowerCase()} status`);
+      toast.error("Failed to update vehicle status");
     } finally {
       setTogglingIds((prev) => {
         const newSet = new Set(prev);
@@ -284,7 +276,6 @@ const TablePagination = () => {
         id: id,
         name: "",
         company_id: company?.company_id || 0,
-        is_transport_category: false,
         is_vehicle_category: false,
         image: null,
       });
@@ -430,39 +421,6 @@ const TablePagination = () => {
           <Stack direction="row" alignItems="center" spacing={1}>
             <Typography className="f-14">{item.name ?? "-"}</Typography>
           </Stack>
-        );
-      },
-    }),
-
-    columnHelper.accessor("is_transport_category", {
-      id: "is_transport_category",
-      header: "Transport",
-      enableSorting: true,
-      cell: ({ row }) => {
-        const item = row.original;
-        const isToggling = togglingIds.has(item.id);
-
-        return (
-          <Box
-            sx={{
-              display: "flex",
-              justifyContent: "flex-start",
-              pl: 2,
-              py: 0.5,
-            }}
-          >
-            <IOSSwitch
-              checked={item.is_transport_category ?? false}
-              onChange={() =>
-                handleCategoryToggle(
-                  item.id,
-                  "is_transport_category",
-                  item.is_transport_category ?? false,
-                )
-              }
-              disabled={isToggling}
-            />
-          </Box>
         );
       },
     }),

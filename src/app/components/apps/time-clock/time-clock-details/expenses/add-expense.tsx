@@ -29,7 +29,7 @@ import CustomTextField from '@/app/components/forms/theme-elements/CustomTextFie
 
 interface Project { id: number; name: string; }
 interface Address { id: number; name: string; project_id: number; show_in_lists?: boolean; }
-interface Category { id: number; name: string; is_transport_category: boolean; }
+interface Category { id: number; name: string; is_vehicle_category: boolean; }
 
 interface UploadedFile {
     file: File;
@@ -58,11 +58,11 @@ const AddExpense: React.FC<{ onClose: () => void; userId: number; companyId: num
     // Date picker popover state
     const [dateAnchorEl, setDateAnchorEl] = useState<HTMLElement | null>(null);
 
-    // Derived: check if selected category is a transport category
-    const isTransportCategory = React.useMemo(() => {
+    // Derived: check if selected category is a vehicle category
+    const isVehicleCategory = React.useMemo(() => {
         if (!selectedCategory) return false;
         const category = categories.find((c) => c.id === Number(selectedCategory));
-        return category?.is_transport_category === true;
+        return category?.is_vehicle_category === true;
     }, [selectedCategory, categories]);
 
     // Fetch resources
@@ -223,8 +223,8 @@ const AddExpense: React.FC<{ onClose: () => void; userId: number; companyId: num
             return;
         }
 
-        // Validate car register number if transport category is selected
-        if (isTransportCategory && !carRegisterNumber.trim()) {
+        // Validate car register number if a vehicle category is selected
+        if (isVehicleCategory && !carRegisterNumber.trim()) {
             setError('Please enter the car registration number.');
             return;
         }
@@ -240,7 +240,7 @@ const AddExpense: React.FC<{ onClose: () => void; userId: number; companyId: num
         formData.append('receipt_date', formatDate(date));
         formData.append('note', notes || '');
 
-        formData.append('car_register_number', isTransportCategory ? carRegisterNumber.trim() : '');
+        formData.append('car_register_number', isVehicleCategory ? carRegisterNumber.trim() : '');
 
         // Append all files
         uploadedFiles.forEach((item, index) => {
@@ -646,8 +646,8 @@ const AddExpense: React.FC<{ onClose: () => void; userId: number; companyId: num
                         </FormControl>
                     </Box>
 
-                    {/* Car Register Number - shown only when transport category is selected */}
-                    {isTransportCategory && (
+                    {/* Car Register Number - shown only when a vehicle category is selected */}
+                    {isVehicleCategory && (
                         <Box display="grid" gridTemplateColumns="140px 1fr" alignItems="center" gap={2}>
                             <Typography variant="body2" fontWeight={600} color="#1a1a1a">
                                 Car Register Number
@@ -929,7 +929,7 @@ const AddExpense: React.FC<{ onClose: () => void; userId: number; companyId: num
                         !selectedCategory ||
                         !amount ||
                         !date ||
-                        (isTransportCategory && !carRegisterNumber.trim())
+                        (isVehicleCategory && !carRegisterNumber.trim())
                     }
                     sx={{
                         textTransform: "none",

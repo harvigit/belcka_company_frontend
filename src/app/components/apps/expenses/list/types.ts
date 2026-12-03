@@ -31,7 +31,7 @@ export type ExpenseApiRow = {
     team_name?: string | null;
     address_id?: number;
     address_name?: string | null;
-    is_transport_category?: boolean | null;
+    is_vehicle_category?: boolean | null;
     car_register_number?: string | null;
     note?: string | null;
     attachment_count?: number;

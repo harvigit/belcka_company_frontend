@@ -25,7 +25,6 @@ interface FormData {
   id: number;
   name: string;
   company_id: string | number;
-  is_transport_category: boolean;
   is_vehicle_category: boolean;
   image?: File | null;
 }
@@ -150,7 +149,6 @@ const EditExpenseCategory: React.FC<EditExpenseCategoryProps> = ({
           id: task.id,
           name: task.name || "",
           company_id: task.company_id || "",
-          is_transport_category: task.is_transport_category ?? false,
           is_vehicle_category: task.is_vehicle_category ?? false,
           image: null,
         });
@@ -182,13 +180,6 @@ const EditExpenseCategory: React.FC<EditExpenseCategoryProps> = ({
     setFormData((prevData) => ({
       ...prevData,
       [name]: value,
-    }));
-  };
-
-  const handleTransportToggle = () => {
-    setFormData((prev) => ({
-      ...prev,
-      is_transport_category: !prev.is_transport_category,
     }));
   };
 
@@ -267,33 +258,6 @@ const EditExpenseCategory: React.FC<EditExpenseCategoryProps> = ({
                         fullWidth
                       />
 
-                      <Box
-                        display="flex"
-                        alignItems="center"
-                        justifyContent="space-between"
-                        mt={2}
-                        px={1.5}
-                        py={1.5}
-                        sx={{
-                          border: "1px solid",
-                          borderColor: "divider",
-                          borderRadius: 2,
-                          backgroundColor: "background.paper",
-                        }}
-                      >
-                        <Box>
-                          <Typography variant="body2" fontWeight={500}>
-                            Transport category
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            Mark this as a transport expense
-                          </Typography>
-                        </Box>
-                        <IOSSwitch
-                          checked={formData.is_transport_category}
-                          onChange={handleTransportToggle}
-                        />
-                      </Box>
                         <Box
                           display="flex"
                           alignItems="center"
@@ -313,7 +277,7 @@ const EditExpenseCategory: React.FC<EditExpenseCategoryProps> = ({
                               Vehicle category
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
-                              Show these expenses in Vehicles &gt; Expenses
+                              Asks for the car registration and shows these expenses in Vehicles &gt; Expenses
                             </Typography>
                           </Box>
                           <IOSSwitch

@@ -291,16 +291,32 @@ const Expenses: React.FC = () => {
         columnHelper.accessor((e) => describe(e), {
             id: 'details',
             header: 'Details',
-            cell: ({row}) => (
-                <Box sx={{pl: 1, maxWidth: 300}}>
-                    <Typography className="f-14">{describe(row.original)}</Typography>
-                    {row.original.project && (
-                        <Typography variant="caption" color="textSecondary">
-                            {row.original.project}
-                        </Typography>
-                    )}
-                </Box>
-            ),
+            // one line each, cut with "..."; the full text shows on hover
+            cell: ({row}) => {
+                const text = describe(row.original);
+                const {project} = row.original;
+                return (
+                    <Tooltip
+                        title={
+                            <>
+                                {text}
+                                {project && <Box sx={{opacity: 0.8}}>{project}</Box>}
+                            </>
+                        }
+                    >
+                        <Box sx={{pl: 1, maxWidth: 260}}>
+                            <Typography className="f-14" noWrap>
+                                {text}
+                            </Typography>
+                            {project && (
+                                <Typography variant="caption" color="textSecondary" noWrap display="block">
+                                    {project}
+                                </Typography>
+                            )}
+                        </Box>
+                    </Tooltip>
+                );
+            },
         }),
         columnHelper.accessor((e) => e.file_name ?? '', {
             id: 'receipt',

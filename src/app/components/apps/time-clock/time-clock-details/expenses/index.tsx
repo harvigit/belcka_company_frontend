@@ -54,7 +54,7 @@ interface Option {
     name?: string;
     title?: string;
     project_id?: number | null;
-    is_transport_category?: boolean;
+    is_vehicle_category?: boolean;
 }
 
 interface ExpenseActivityLog {
@@ -302,7 +302,7 @@ export default function Expenses({expenseId, onClose, onMutated, attachmentsOnly
     const selectedCategory = categories.find(
         (category) => String(category.id) === String(form.expense_category_id),
     );
-    const isTransportCategory = Boolean(selectedCategory?.is_transport_category);
+    const isVehicleCategory = Boolean(selectedCategory?.is_vehicle_category);
     const filteredAddresses = addresses.filter(
         (address) =>
             !form.project_id ||
@@ -318,7 +318,7 @@ export default function Expenses({expenseId, onClose, onMutated, attachmentsOnly
             toast.error('Project, address and category are required');
             return;
         }
-        if (isTransportCategory && !form.car_register_number.trim()) {
+        if (isVehicleCategory && !form.car_register_number.trim()) {
             toast.error('Please enter the car registration number');
             return;
         }
@@ -336,7 +336,7 @@ export default function Expenses({expenseId, onClose, onMutated, attachmentsOnly
             payload.append('note', form.note);
             payload.append(
                 'car_register_number',
-                isTransportCategory ? form.car_register_number.trim() : '',
+                isVehicleCategory ? form.car_register_number.trim() : '',
             );
 
             const res = await api.post('expense/edit-expense', payload, {
@@ -609,7 +609,7 @@ export default function Expenses({expenseId, onClose, onMutated, attachmentsOnly
                                             setForm((prev) => ({
                                                 ...prev,
                                                 expense_category_id: String(event.target.value),
-                                                car_register_number: categories.find((category) => String(category.id) === String(event.target.value))?.is_transport_category
+                                                car_register_number: categories.find((category) => String(category.id) === String(event.target.value))?.is_vehicle_category
                                                     ? prev.car_register_number
                                                     : '',
                                             }))
@@ -629,7 +629,7 @@ export default function Expenses({expenseId, onClose, onMutated, attachmentsOnly
                             )}
                         </Box>
 
-                        {(editing ? isTransportCategory : expenseDetail.car_register_number) && (
+                        {(editing ? isVehicleCategory : expenseDetail.car_register_number) && (
                             <Box>
                                 <Stack direction="row" spacing={1} alignItems="center" mb={0.5}>
                                     <IconCamper size={18} color="#666"/>
