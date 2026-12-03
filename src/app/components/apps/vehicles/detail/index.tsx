@@ -14,7 +14,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
-import {IconArchive, IconArrowBackUp, IconArrowLeft, IconEdit, IconTrash, IconUserPlus} from '@tabler/icons-react';
+import {IconArchive, IconArrowBackUp, IconArrowLeft, IconEdit, IconUserPlus} from '@tabler/icons-react';
 import {useRouter, useSearchParams} from 'next/navigation';
 import dayjs from 'dayjs';
 import {useSession} from 'next-auth/react';
@@ -28,6 +28,7 @@ import {NoCompany, RegPlate} from '../shared';
 import {
     Activity,
     applyRules,
+    applyTypes,
     DriverLog,
     DriverOption,
     DUE_CHIP,
@@ -103,6 +104,7 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
         try {
             const res = await api.get('vehicles/get', {params: {id: vehicleId}});
             applyRules(res.data?.data?.rules);
+            applyTypes(res.data?.data?.types);
             setVehicle(res.data?.info?.[0] ?? null);
             if (res.data?.data?.tabs) setTabCounts(res.data.data.tabs);
             setStats(res.data?.data?.overview ?? null);
@@ -142,7 +144,6 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
     const [addKind, setAddKind] = useState<EventKind | null>(null);
     const [assignOpen, setAssignOpen] = useState(false);
     const [archiveOpen, setArchiveOpen] = useState(false);
-    const [deleteOpen, setDeleteOpen] = useState(false);
 
     // What the open tab lists besides the records.
     const [permits, setPermits] = useState<ParkingPermit[]>([]);
@@ -311,7 +312,7 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                             <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" mt={0.5}>
                                 <Chip size="small" color={status.color} label={status.label} />
                                 <Typography variant="body2" color="textSecondary">
-                                    {typeLabel(vehicle.type)} · {fuelLabel(vehicle.fuel_type)}
+                                    {typeLabel(vehicle)} · {fuelLabel(vehicle.fuel_type)}
                                 </Typography>
                                 {!isArchived && next && next.state !== 'ok' && next.state !== 'missing' && (
                                     <Chip
@@ -346,11 +347,6 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                                     <IconArchive size={20} />
                                 </IconButton>
                             </Tooltip>
-                            <Tooltip title="Delete">
-                                <IconButton color="error" onClick={() => setDeleteOpen(true)}>
-                                    <IconTrash size={20} />
-                                </IconButton>
-                            </Tooltip>
                         </Stack>
                     )}
                 </Stack>
@@ -360,32 +356,22 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                         severity="info"
                         sx={{mt: 2}}
                         action={
-                            <Stack direction="row" spacing={1}>
-                                <Button
-                                    color="inherit"
-                                    size="small"
-                                    startIcon={<IconArrowBackUp size={16} />}
-                                    onClick={async () => {
-                                        try {
-                                            await api.post('vehicles/unarchive', {vehicle_ids: String(vehicle.id)});
-                                        } catch {
-                                            return;
-                                        }
-                                        refresh();
-                                        toast.success(`${vehicle.registration} restored as Inactive.`);
-                                    }}
-                                >
-                                    Restore
-                                </Button>
-                                <Button
-                                    color="error"
-                                    size="small"
-                                    startIcon={<IconTrash size={16} />}
-                                    onClick={() => setDeleteOpen(true)}
-                                >
-                                    Delete
-                                </Button>
-                            </Stack>
+                            <Button
+                                color="inherit"
+                                size="small"
+                                startIcon={<IconArrowBackUp size={16} />}
+                                onClick={async () => {
+                                    try {
+                                        await api.post('vehicles/unarchive', {vehicle_ids: String(vehicle.id)});
+                                    } catch {
+                                        return;
+                                    }
+                                    refresh();
+                                    toast.success(`${vehicle.registration} restored as Inactive.`);
+                                }}
+                            >
+                                Restore
+                            </Button>
                         }
                     >
                         Archived on {formatDate(vehicle.archived_at)}. Its history is read-only until you restore it.
@@ -560,26 +546,6 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                     refresh(!!vehicle.driver_id);
                     toast.success(`${vehicle.registration} moved to Archived.`);
                     setArchiveOpen(false);
-                }}
-            />
-
-            <ConfirmDialog
-                open={deleteOpen}
-                title="Delete vehicle"
-                message={`Delete ${vehicle.registration}? It disappears from the list and the archive, and its registration can be added again. ${
-                    vehicle.driver_name ? `${vehicle.driver_name} will no longer see it in their app. ` : ''
-                }Use Archive instead when the vehicle is sold and you want to keep it with the past vehicles.`}
-                confirmLabel="Delete"
-                onClose={() => setDeleteOpen(false)}
-                onConfirm={async () => {
-                    try {
-                        await api.post('vehicles/delete', {vehicle_ids: String(vehicle.id)});
-                    } catch {
-                        return;
-                    }
-                    toast.success(`${vehicle.registration} deleted.`);
-                    setDeleteOpen(false);
-                    router.push('/apps/vehicles/list');
                 }}
             />
         </BlankCard>

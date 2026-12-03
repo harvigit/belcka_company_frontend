@@ -23,6 +23,7 @@ interface FormData {
   name: string;
   company_id: string | number;
   is_transport_category: boolean;
+  is_vehicle_category: boolean;
   image?: File | null;
 }
 
@@ -139,6 +140,13 @@ const CreateExpenseCategory: React.FC<CreateExpenseCategoryProps> = ({
     }));
   };
 
+  const handleVehicleToggle = () => {
+    setFormData((prev) => ({
+      ...prev,
+      is_vehicle_category: !prev.is_vehicle_category,
+    }));
+  };
+
   useEffect(() => {
     if (open) {
       setPreview(null);
@@ -222,6 +230,33 @@ const CreateExpenseCategory: React.FC<CreateExpenseCategoryProps> = ({
                       onChange={handleTransportToggle}
                     />
                   </Box>
+                    <Box
+                      display="flex"
+                      alignItems="center"
+                      justifyContent="space-between"
+                      mt={2}
+                      px={1.5}
+                      py={1.5}
+                      sx={{
+                        border: "1px solid",
+                        borderColor: "divider",
+                        borderRadius: 2,
+                        backgroundColor: "background.paper",
+                      }}
+                    >
+                      <Box>
+                        <Typography variant="body2" fontWeight={500}>
+                          Vehicle category
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Show these expenses in Vehicles &gt; Expenses
+                        </Typography>
+                      </Box>
+                      <IOSSwitch
+                        checked={formData.is_vehicle_category}
+                        onChange={handleVehicleToggle}
+                      />
+                    </Box>
 
                   <InputLabel sx={{ mt: 2 }}>Upload Image</InputLabel>
                   <Box mt={2} mb={2} textAlign="center">

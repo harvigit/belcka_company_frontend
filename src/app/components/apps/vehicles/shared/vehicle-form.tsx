@@ -7,10 +7,10 @@ import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
 import {
     DriverOption,
+    FLEET_TYPES,
     FUEL_TYPES,
     normaliseRegistration,
     VEHICLE_STATUSES,
-    VEHICLE_TYPES,
     VehicleForm,
     VehicleFormErrors,
 } from '../lib/types';
@@ -50,7 +50,10 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
         setFormData((prev) => ({...prev, [name]: value}));
     const isEdit = !!formData.id;
     const isPrivate = formData.type === 'private';
-    const typeHint = VEHICLE_TYPES.find((t) => t.value === formData.type)?.hint;
+    // the company's types (Settings)
+    const typeHint =
+        FLEET_TYPES.find((t) => t.id === formData.type_id)?.hint ||
+        (FLEET_TYPES.length ? undefined : 'Add vehicle types in Settings.');
     const statusHint = VEHICLE_STATUSES.find((s) => s.value === formData.status)?.hint;
     const inService = formData.status === 'in_service' && !isPrivate;
 
@@ -121,20 +124,31 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
             </Stack>
 
             <FormField label="Type" hint={typeHint}>
-                <ToggleButtonGroup
-                    exclusive
+                <CustomTextField
+                    select
                     fullWidth
                     size="small"
-                    color="primary"
-                    value={formData.type}
-                    onChange={(_, value) => value && set('type', value)}
+                    value={formData.type_id ?? ''}
+                    onChange={(e: any) => {
+                        const t = FLEET_TYPES.find((x) => x.id === Number(e.target.value));
+                        // the type says if it is a private car (only the MOT, the owner drives it)
+                        setFormData((prev) => ({
+                            ...prev,
+                            type_id: t?.id ?? null,
+                            type: t?.is_private ? 'private' : 'company',
+                        }));
+                    }}
+                    slotProps={{select: {displayEmpty: true}}}
                 >
-                    {VEHICLE_TYPES.map((t) => (
-                        <ToggleButton key={t.value} value={t.value} sx={{textTransform: 'none'}}>
-                            {t.short}
-                        </ToggleButton>
+                    <MenuItem value="">
+                        <Typography color="textSecondary">No type</Typography>
+                    </MenuItem>
+                    {FLEET_TYPES.map((t) => (
+                        <MenuItem key={t.id} value={t.id}>
+                            {t.name}
+                        </MenuItem>
                     ))}
-                </ToggleButtonGroup>
+                </CustomTextField>
             </FormField>
 
             <Stack direction="row" spacing={2}>

@@ -47,7 +47,70 @@ import {EVENT_KINDS, EXPENSE_STATUS, ExpenseStatus, formatDate, money, VehicleEv
 
 type View = ExpenseStatus | 'all';
 
-const describe = (e: VehicleEvent) =>
+type Row = VehicleEvent & {
+    expense_id?: number;
+    category_id?: number;
+    category?: string;
+    attachment_count?: number;
+};
+
+// one row of vehicles/expenses/get: a company expense in a vehicle category
+type CompanyExpense = {
+    id: number;
+    date: string;
+    amount: number;
+    registration: string | null;
+    category_id: number;
+    category_name: string;
+    project_name: string | null;
+    note: string;
+    status: 'pending' | 'approved' | 'sent' | 'rejected';
+    user_name: string | null;
+    user_image: string | null;
+    decided_by: string | null;
+    decided_by_image: string | null;
+    decided_at: string | null;
+    attachments: {url: string; thumb_url: string | null; type: string}[];
+};
+
+const fromCompanyExpense = (x: CompanyExpense): Row => {
+    // images show as photos; a PDF opens as the receipt file
+    const images = x.attachments.filter((a) => isImageFile(a.url)).map((a) => a.url);
+    const file = x.attachments.find((a) => !isImageFile(a.url));
+
+    return {
+        id: -x.id,
+        expense_id: x.id,
+        vehicle_id: 0,
+        registration: x.registration ?? undefined,
+        kind: 'other_cost',
+        category_id: x.category_id,
+        category: x.category_name || 'Expense',
+        date: x.date,
+        mileage: null,
+        cost: x.amount,
+        supplier: '',
+        invoice_no: '',
+        note: x.note,
+        // sent to the bookkeeper counts as approved here
+        status: x.status === 'sent' ? 'approved' : x.status,
+        submitted_by: x.user_name ?? undefined,
+        submitted_by_image: x.user_image,
+        project: x.project_name ?? undefined,
+        decided_by: x.decided_by ?? undefined,
+        decided_by_image: x.decided_by_image,
+        decided_at: x.decided_at ?? undefined,
+        photos: images,
+        ...(file && {file_url: file.url, file_name: decodeURIComponent(file.url.split('?')[0].split('/').pop() || 'Receipt')}),
+        attachment_count: x.attachments.length,
+        created_by: '',
+        created_at: '',
+    };
+};
+
+const kindOf = (e: Row) => (e.category ? {label: e.category, color: 'secondary' as const} : EVENT_KINDS[e.kind]);
+
+const describe = (e: Row) =>
     e.kind === 'mileage_claim'
         ? `${e.claim_miles ?? 0} business miles × ${e.claim_rate ?? 0}p${e.note ? ` · ${e.note}` : ''}`
         : [e.supplier, e.note].filter(Boolean).join(' · ') || '-';
@@ -56,13 +119,14 @@ const Expenses: React.FC = () => {
     const session = useSession();
     const user = session.data?.user as User & {company_id?: number | null; id?: number};
     const companyId = user?.company_id;
-    const [expenses, setExpenses] = useState<VehicleEvent[]>([]);
+    const [expenses, setExpenses] = useState<Row[]>([]);
+
     const [loading, setLoading] = useState(true);
     const [navRefresh, setNavRefresh] = useState(0);
 
     const [view, setView] = useState<View>('pending');
     const [search, setSearch] = useState('');
-    const [filters, setFilters] = useState({kind: '', vehicle: ''});
+    const [filters, setFilters] = useState({vehicle: '', category: ''});
     const [sorting, setSorting] = useState<SortingState>([]);
     const [pagination, setPagination] = useState({pageIndex: 0, pageSize: 50});
     const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -70,15 +134,19 @@ const Expenses: React.FC = () => {
     const [toReject, setToReject] = useState<number[]>([]);
     const [reason, setReason] = useState('');
 
-    // Expenses are what drivers send from the app (status 'any': only records with an approval state).
     const loadExpenses = useCallback(async () => {
         if (!companyId) return;
-        try {
-            const res = await api.get('vehicles/events/get', {params: {status: 'any'}});
-            setExpenses(res.data?.info ?? []);
-        } catch {
-            // the API's message is already shown
-        }
+        const [events, companyExpenses] = await Promise.all([
+            api
+                .get('vehicles/events/get', {params: {status: 'any'}})
+                .then((res) => (res.data?.info ?? []) as Row[])
+                .catch(() => [] as Row[]),
+            api
+                .get('vehicles/expenses/get')
+                .then((res) => ((res.data?.info ?? []) as CompanyExpense[]).map(fromCompanyExpense))
+                .catch(() => [] as Row[]),
+        ]);
+        setExpenses([...events, ...companyExpenses]);
     }, [companyId]);
 
     useEffect(() => {
@@ -96,18 +164,28 @@ const Expenses: React.FC = () => {
         setNavRefresh((n) => n + 1);
     };
 
-    // only expenses still waiting can be decided
+    // only expenses still waiting can be decided; company expenses go through the expense approval
     const decideExpenses = async (ids: number[], approve: boolean, reason = '') => {
-        const waiting = expenses.filter((e) => ids.includes(e.id) && e.status === 'pending').map((e) => e.id);
+        const waiting = expenses.filter((e) => ids.includes(e.id) && e.status === 'pending');
+        const eventIds = waiting.filter((e) => !e.expense_id).map((e) => e.id);
+        const expenseIds = waiting.filter((e) => e.expense_id).map((e) => e.expense_id);
         if (!waiting.length) return;
-        await api.post('vehicles/events/decide', {event_ids: waiting.join(','), approve, reason});
+        await Promise.all([
+            eventIds.length
+                ? api.post('vehicles/events/decide', {event_ids: eventIds.join(','), approve, reason})
+                : null,
+            expenseIds.length
+                ? api.post(approve ? 'expense/approve' : 'expense/reject', {ids: expenseIds, note: reason})
+                : null,
+        ]);
         refresh();
     };
 
     const reopenExpense = async (id: number) => {
         const e = expenses.find((x) => x.id === id);
         if (!e || !e.status || e.status === 'pending') return;
-        await api.post('vehicles/events/reopen', {id});
+        if (e.expense_id) await api.post('expense/unapprove', {ids: [e.expense_id]});
+        else await api.post('vehicles/events/reopen', {id});
         refresh();
     };
 
@@ -127,8 +205,8 @@ const Expenses: React.FC = () => {
         const term = search.trim().toLowerCase();
         return all.filter((e) => {
             if (view !== 'all' && e.status !== view) return false;
-            if (filters.kind && e.kind !== filters.kind) return false;
-            if (filters.vehicle && String(e.vehicle_id) !== filters.vehicle) return false;
+            if (filters.vehicle && (e.registration ?? '') !== filters.vehicle) return false;
+            if (filters.category && String(e.category_id ?? '') !== filters.category) return false;
             if (!term) return true;
             return [
                 e.registration ?? '',
@@ -136,6 +214,7 @@ const Expenses: React.FC = () => {
                 e.supplier,
                 e.note,
                 e.project ?? '',
+                e.category ?? '',
             ]
                 .join(' ')
                 .toLowerCase()
@@ -165,7 +244,7 @@ const Expenses: React.FC = () => {
         setOpenId(null);
     };
 
-    const columnHelper = createColumnHelper<VehicleEvent>();
+    const columnHelper = createColumnHelper<Row>();
     const columns = [
         ...(view === 'pending' ? [selectColumn(rows, selected, setSelected) as any] : []),
         columnHelper.accessor('date', {
@@ -199,15 +278,14 @@ const Expenses: React.FC = () => {
                     </Typography>
                 ),
         }),
-        columnHelper.accessor('kind', {
-            header: 'Type',
+        // company expenses show their category; a driver-app expense shows what it is (Fuel, Repair...)
+        columnHelper.accessor((e) => kindOf(e).label, {
+            id: 'category',
+            header: 'Category',
             cell: ({row}) => (
-                <Chip
-                    size="small"
-                    variant="outlined"
-                    color={EVENT_KINDS[row.original.kind].color}
-                    label={EVENT_KINDS[row.original.kind].label}
-                />
+                <Typography className="f-14" sx={{pl: 1}}>
+                    {kindOf(row.original).label}
+                </Typography>
             ),
         }),
         columnHelper.accessor((e) => describe(e), {
@@ -235,6 +313,13 @@ const Expenses: React.FC = () => {
                             <Typography variant="body2">Photo</Typography>
                         </Stack>
                     </Tooltip>
+                ) : row.original.attachment_count ? (
+                    <Stack direction="row" spacing={0.5} alignItems="center" sx={{pl: 1}}>
+                        <IconFileText size={16} />
+                        <Typography variant="body2">
+                            {row.original.attachment_count > 1 ? `${row.original.attachment_count} files` : 'Photo'}
+                        </Typography>
+                    </Stack>
                 ) : row.original.kind === 'mileage_claim' ? (
                     <Typography variant="body2" color="textSecondary" sx={{pl: 1}}>
                         Not needed
@@ -315,11 +400,19 @@ const Expenses: React.FC = () => {
     });
 
     const open = all.find((e) => e.id === openId) ?? null;
+
     // the vehicles that have an expense
-    const vehicleOptions = [...new Map(all.map((e) => [e.vehicle_id, e.registration ?? ''])).entries()].map(
-        ([id, registration]) => ({value: String(id), label: registration}),
-    );
-    const kindOptions = [...new Set(all.map((e) => e.kind))].map((k) => ({value: k, label: EVENT_KINDS[k].label}));
+    const vehicleOptions = [...new Set(all.map((e) => e.registration ?? '').filter(Boolean))].map((registration) => ({
+        value: registration,
+        label: registration,
+    }));
+    
+    const categoryOptions = [
+        ...new Map(all.filter((e) => e.category_id).map((e) => [String(e.category_id), e.category ?? ''])).entries(),
+    ]
+        .map(([value, label]) => ({value, label}))
+        .sort((a, b) => a.label.localeCompare(b.label));
+
 
     if (companyId === null) return <NoCompany />;
 
@@ -403,10 +496,12 @@ const Expenses: React.FC = () => {
                     />
                     <FilterButton
                         value={filters}
-                        onApply={(v) => setFilters({kind: v.kind ?? '', vehicle: v.vehicle ?? ''})}
+                        onApply={(v) =>
+                            setFilters({vehicle: v.vehicle ?? '', category: v.category ?? ''})
+                        }
                         fields={[
-                            {key: 'kind', label: 'Type', options: kindOptions},
                             {key: 'vehicle', label: 'Vehicle', options: vehicleOptions},
+                            {key: 'category', label: 'Category', options: categoryOptions},
                         ]}
                     />
                 </Stack>
@@ -440,7 +535,7 @@ const Expenses: React.FC = () => {
                 <Stack alignItems="center" spacing={1} py={6}>
                     <Typography variant="h6">{view === 'pending' ? 'All caught up' : 'Nothing here'}</Typography>
                     <Typography color="textSecondary">
-                        {view === 'pending' && !search && !filters.kind && !filters.vehicle
+                        {view === 'pending' && !search && !filters.vehicle && !filters.category
                             ? 'No expenses are waiting for approval.'
                             : 'No expenses match this view.'}
                     </Typography>
@@ -451,7 +546,7 @@ const Expenses: React.FC = () => {
                         table={table}
                         loading={loading}
                         rowCount={rows.length}
-                        onRowClick={(e: VehicleEvent) => setOpenId(e.id)}
+                        onRowClick={(e: Row) => setOpenId(e.id)}
                     />
                     <Divider />
                     <TablePaginationFooter
@@ -466,7 +561,7 @@ const Expenses: React.FC = () => {
                 <Dialog open onClose={() => setOpenId(null)} fullWidth maxWidth="xs">
                     <DialogTitle>
                         <Stack direction="row" spacing={1} alignItems="center">
-                            <span>{EVENT_KINDS[open.kind].label}</span>
+                            <span>{kindOf(open).label}</span>
                             <RegPlate registration={open.registration ?? '-'} />
                         </Stack>
                     </DialogTitle>
@@ -494,7 +589,9 @@ const Expenses: React.FC = () => {
                                                   `${open.claim_miles} business miles × ${open.claim_rate}p per mile`,
                                               ],
                                           ]
-                                        : [['Supplier', open.supplier || '-']]),
+                                        : open.expense_id
+                                          ? [['Category', open.category ?? '-']]
+                                          : [['Supplier', open.supplier || '-']]),
                                     ['Note', open.note || '-'],
                                 ] as [string, React.ReactNode][]
                             ).map(([label, value]) => (
@@ -542,6 +639,7 @@ const Expenses: React.FC = () => {
                         </Stack>
                         {!open.file_name &&
                             !open.photos?.length &&
+                            !open.attachment_count &&
                             open.kind !== 'mileage_claim' &&
                             open.status === 'pending' && (
                                 <Alert severity="warning" sx={{mt: 2}}>

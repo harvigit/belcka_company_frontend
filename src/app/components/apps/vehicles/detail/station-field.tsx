@@ -258,7 +258,7 @@ const StationField: React.FC<StationFieldProps> = ({name, place, onChange}) => {
                     {...params}
                     placeholder="Search station or use your location"
                     helperText={helper}
-                    FormHelperTextProps={{sx: {color: message ? 'warning.main' : undefined}}}
+                    FormHelperTextProps={{sx: {color: message ? 'warning.dark' : undefined}}}
                     InputProps={{
                         ...params.InputProps,
                         startAdornment: (

@@ -104,12 +104,14 @@ const InventoryTable: React.FC<InventoryTableProps> = ({
                         paddingTop: "10px",
                         paddingBottom: "10px",
                         whiteSpace: "nowrap",
+                        // a column can set its share of the table (columnDef.meta.width, e.g. "12%")
                         width:
-                          header.column.id === "actions"
+                          header.column.columnDef.meta?.width ??
+                          (header.column.id === "actions"
                             ? 120
                             : header.column.id === "select"
                               ? 30
-                              : "auto",
+                              : "auto"),
                         ...(header.column.id === "actions" &&
                           stickyActions(isScrollable, 3)),
                       }}

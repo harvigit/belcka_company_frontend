@@ -9,7 +9,10 @@ export interface Vehicle {
     id: number;
     registration: string;
     make_model: string;
+    // how the vehicle's type works; type_id/type_name: the company's type (Settings)
     type: VehicleType;
+    type_id?: number | null;
+    type_name?: string;
     fuel_type: FuelType;
     mileage: number;
     status: VehicleStatus;
@@ -73,6 +76,24 @@ export const FLEET_RULES: FleetRules = {...DEFAULT_FLEET_RULES};
 // vehicles/get and vehicles/settings/get send the company's rules with their data
 export const applyRules = (rules?: Partial<FleetRules> | null) => Object.assign(FLEET_RULES, DEFAULT_FLEET_RULES, rules ?? {});
 
+// A company's vehicle type (Settings).
+export interface FleetVehicleType {
+    id: number;
+    name: string;
+    hint: string;
+    // private car: only the MOT is tracked, no photo or daily checks, no start list
+    is_private: boolean;
+    // settings/get: current vehicles of this type
+    in_use?: number;
+}
+
+// The company's types; vehicles/get and vehicles/settings/get send them (applyTypes)
+export const FLEET_TYPES: FleetVehicleType[] = [];
+
+export const applyTypes = (types?: FleetVehicleType[] | null) => {
+    if (types) FLEET_TYPES.splice(0, FLEET_TYPES.length, ...types);
+};
+
 // A company member for the driver pickers; drives: registration of the vehicle they drive now
 export interface DriverOption {
     id: number;
@@ -102,6 +123,8 @@ export interface FleetSummary {
     checks_needed: number;
     mot: number;
     service: number;
+    // vehicles with any date overdue (MOT, service, insurance, road tax, tyres, photo check)
+    overdue: number;
 }
 
 export interface DriverLicence {
@@ -782,6 +805,7 @@ export interface VehicleForm {
     registration: string;
     make_model: string;
     type: VehicleType;
+    type_id: number | null;
     fuel_type: FuelType;
     mileage: string;
     status: Exclude<VehicleStatus, 'archived'>;
@@ -798,6 +822,7 @@ export const emptyVehicle: VehicleForm = {
     registration: '',
     make_model: '',
     type: 'company',
+    type_id: null,
     fuel_type: 'diesel',
     mileage: '',
     status: 'active',
@@ -866,7 +891,8 @@ export const DUE_CHIP: Record<DueState, {label: string; color: 'success' | 'warn
     missing: {label: 'Not set', color: 'default'},
 };
 
-export const typeLabel = (type: VehicleType) => VEHICLE_TYPES.find((t) => t.value === type)?.label ?? type;
+// The company's type name; '-' when the vehicle has none.
+export const typeLabel = (v: Pick<Vehicle, 'type_name'>) => v.type_name || '-';
 export const fuelLabel = (fuel: FuelType) => FUEL_TYPES.find((f) => f.value === fuel)?.label ?? fuel;
 export const statusInfo = (status: VehicleStatus) =>
     VEHICLE_STATUSES.find((s) => s.value === status) ?? VEHICLE_STATUSES[0];

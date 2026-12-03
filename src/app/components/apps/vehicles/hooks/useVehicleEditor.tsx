@@ -20,6 +20,7 @@ export const toForm = (v: Vehicle): VehicleForm => ({
     registration: v.registration,
     make_model: v.make_model,
     type: v.type,
+    type_id: v.type_id ?? null,
     fuel_type: v.fuel_type,
     mileage: String(v.mileage ?? ''),
     status: v.status === 'archived' ? 'inactive' : v.status,

@@ -139,7 +139,7 @@ const Overview: React.FC<OverviewProps> = ({
                 'No driver'
             ),
         },
-        {label: 'Type', value: typeLabel(vehicle.type)},
+        {label: 'Type', value: typeLabel(vehicle)},
         {label: 'Mileage', value: formatMiles(vehicle.mileage)},
         {
             label: 'Parking place',

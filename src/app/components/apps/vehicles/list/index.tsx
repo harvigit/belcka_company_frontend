@@ -10,6 +10,7 @@ import {
     IconButton,
     InputAdornment,
     MenuItem,
+    Popover,
     Stack,
     TextField,
     ToggleButton,
@@ -39,7 +40,6 @@ import {
     IconPlus,
     IconSearch,
     IconTool,
-    IconTrash,
     IconUserPlus,
 } from '@tabler/icons-react';
 import toast from 'react-hot-toast';
@@ -58,8 +58,10 @@ import {DriverName, DueCell, NoCompany, RegPlate} from '../shared';
 import {downloadExcel} from '../lib/csv';
 import {
     applyRules,
+    applyTypes,
     DriverOption,
     dueItems,
+    FLEET_TYPES,
     FleetSummary,
     formatDate,
     formatMiles,
@@ -70,7 +72,6 @@ import {
     typeLabel,
     Vehicle,
     VEHICLE_STATUSES,
-    VEHICLE_TYPES,
 } from '../lib/types';
 import {useDrivers} from '../hooks/useDrivers';
 import {useVehicleEditor} from '../hooks/useVehicleEditor';
@@ -81,7 +82,7 @@ import DateInput from '../shared/date-input';
 import dayjs from 'dayjs';
 import {vehicleDetailUrl} from '../lib/detail-link';
 
-type QuickFilter = 'all' | 'active' | 'mot' | 'service';
+type QuickFilter = 'all' | 'active' | 'overdue' | 'service';
 type View = 'current' | 'archived';
 type Period = '30' | '90' | '365' | 'year' | 'all' | 'custom';
 
@@ -98,6 +99,126 @@ const noFilters = {type: '', status: ''};
 
 // vehicles/get?usage=true: miles and costs in the chosen period, and the vehicle's permits
 type VehicleRow = Vehicle & {miles: number; costs: number; permits: {total: number; attention: number}};
+
+// The odometer, changed from the list: click the reading, type the new one, Save.
+const MileageCell: React.FC<{vehicle: VehicleRow; periodName: string; onSaved: () => void}> = ({
+    vehicle,
+    periodName,
+    onSaved,
+}) => {
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const [value, setValue] = useState('');
+    const [saving, setSaving] = useState(false);
+    const editable = vehicle.status !== 'archived';
+    const miles = value === '' ? NaN : Number(value);
+    const valid = Number.isInteger(miles) && miles >= 0;
+
+    const save = async () => {
+        if (!valid || miles === vehicle.mileage) {
+            setAnchor(null);
+            return;
+        }
+        setSaving(true);
+        try {
+            await api.post('vehicles/update', {id: vehicle.id, mileage: miles});
+        } catch {
+            // the API's message is already shown
+            return;
+        } finally {
+            setSaving(false);
+        }
+        toast.success(`${vehicle.registration} mileage set to ${formatMiles(miles)}.`);
+        setAnchor(null);
+        onSaved();
+    };
+
+    const reading = (
+        <>
+            <Typography className="f-14" fontWeight={600}>
+                {formatMiles(vehicle.mileage)}
+            </Typography>
+            <Typography variant="caption" color="textSecondary">
+                +{formatMiles(vehicle.miles)}
+            </Typography>
+        </>
+    );
+
+    if (!editable) return <Box sx={{pl: 1, fontVariantNumeric: 'tabular-nums'}}>{reading}</Box>;
+
+    return (
+        <>
+            <Tooltip title="Change mileage">
+                <ButtonBase
+                    onClick={(e) => {
+                        setValue(String(vehicle.mileage ?? ''));
+                        setAnchor(e.currentTarget);
+                    }}
+                    sx={{
+                        px: 1,
+                        py: 0.25,
+                        borderRadius: 1,
+                        display: 'block',
+                        textAlign: 'left',
+                        fontVariantNumeric: 'tabular-nums',
+                        '&:hover': {backgroundColor: 'action.hover'},
+                    }}
+                    aria-label={`Change mileage of ${vehicle.registration}, ${periodName}`}
+                >
+                    {reading}
+                </ButtonBase>
+            </Tooltip>
+            <Popover
+                open={!!anchor}
+                anchorEl={anchor}
+                onClose={() => !saving && setAnchor(null)}
+                anchorOrigin={{vertical: 'bottom', horizontal: 'left'}}
+                // clicks inside must not open the vehicle (the popup sits inside the row in React)
+                onClick={(e) => e.stopPropagation()}
+            >
+                <Box
+                    component="form"
+                    sx={{p: 2, width: 260}}
+                    onSubmit={(e: React.FormEvent) => {
+                        e.preventDefault();
+                        save();
+                    }}
+                >
+                    <Typography variant="subtitle2" mb={1}>
+                        {vehicle.registration} · mileage
+                    </Typography>
+                    <CustomTextField
+                        autoFocus
+                        fullWidth
+                        size="small"
+                        type="number"
+                        value={value}
+                        onChange={(e: any) => setValue(e.target.value)}
+                        error={value !== '' && !valid}
+                        helperText={
+                            value !== '' && !valid
+                                ? 'Enter whole miles, 0 or more.'
+                                : valid && miles < vehicle.mileage
+                                  ? `Lower than now (${formatMiles(vehicle.mileage)}).`
+                                  : 'The odometer reading now.'
+                        }
+                        slotProps={{
+                            input: {endAdornment: <InputAdornment position="end">mi</InputAdornment>},
+                            htmlInput: {min: 0, step: 1},
+                        }}
+                    />
+                    <Stack direction="row" spacing={1} justifyContent="flex-end" mt={1.5}>
+                        <Button size="small" onClick={() => setAnchor(null)} disabled={saving}>
+                            Cancel
+                        </Button>
+                        <Button size="small" variant="contained" type="submit" disabled={!valid || saving}>
+                            Save
+                        </Button>
+                    </Stack>
+                </Box>
+            </Popover>
+        </>
+    );
+};
 
 const VehicleList: React.FC = () => {
     const session = useSession();
@@ -133,7 +254,6 @@ const VehicleList: React.FC = () => {
     });
     const [assignFor, setAssignFor] = useState<Vehicle | null>(null);
     const [toArchive, setToArchive] = useState<Vehicle | null>(null);
-    const [toDelete, setToDelete] = useState<Vehicle | null>(null);
 
     const today = dayjs().format('YYYY-MM-DD');
     const range = useMemo(() => {
@@ -168,6 +288,7 @@ const VehicleList: React.FC = () => {
                 params: {...(view === 'archived' && {status: 'archived'}), usage: true, from: range.from, to: range.to},
             });
             applyRules(res.data?.data?.rules);
+            applyTypes(res.data?.data?.types);
             setVehicles(res.data?.info ?? []);
             if (res.data?.data?.counts) setCounts(res.data.data.counts);
         } catch {
@@ -204,10 +325,10 @@ const VehicleList: React.FC = () => {
 
     const isArchiveView = view === 'archived';
 
-    // MOT/service overdue, worked out as on the vehicle page and Action Centre
-    const isOverdue = (v: Vehicle, label: 'MOT' | 'Service') =>
+    // Any date (label: one date) overdue, worked out as on the vehicle page and Action Centre
+    const isOverdue = (v: Vehicle, label?: 'Service') =>
         (v.status === 'active' || v.status === 'in_service') &&
-        dueItems(v).some((i) => i.label === label && i.state === 'overdue');
+        dueItems(v).some((i) => (!label || i.label === label) && i.state === 'overdue');
 
     const stats = {
         active: summary?.active ?? 0,
@@ -215,18 +336,18 @@ const VehicleList: React.FC = () => {
         defects: summary?.defects ?? 0,
         checksDone: summary?.checks_done ?? 0,
         checksNeeded: summary?.checks_needed ?? 0,
-        mot: summary?.mot ?? 0,
+        overdue: summary?.overdue ?? 0,
         service: summary?.service ?? 0,
     };
 
     const rows = useMemo(() => {
         const term = searchTerm.trim().toLowerCase();
         return vehicles.filter((v) => {
-            if (filters.type && v.type !== filters.type) return false;
+            if (filters.type && String(v.type_id) !== filters.type) return false;
             if (!isArchiveView) {
                 if (filters.status && v.status !== filters.status) return false;
                 if (quick === 'active' && v.status !== 'active') return false;
-                if (quick === 'mot' && !isOverdue(v, 'MOT')) return false;
+                if (quick === 'overdue' && !isOverdue(v)) return false;
                 if (quick === 'service' && !isOverdue(v, 'Service')) return false;
             }
             if (!term) return true;
@@ -275,22 +396,11 @@ const VehicleList: React.FC = () => {
         toast.success(`${v.registration} is back in the list as Inactive. Assign a driver to use it again.`);
     };
 
-    const handleDelete = async () => {
-        if (!toDelete) return;
-        try {
-            await api.post('vehicles/delete', {vehicle_ids: String(toDelete.id)});
-        } catch {
-            return;
-        }
-        refresh(!!toDelete.driver_id);
-        toast.success(`${toDelete.registration} deleted.`);
-        setToDelete(null);
-    };
-
     const columnHelper = createColumnHelper<VehicleRow>();
     const columns = [
         columnHelper.accessor('registration', {
             header: 'Vehicle',
+            meta: {width: '15%'},
             cell: ({row}) => {
                 const v = row.original;
                 const content = (
@@ -315,10 +425,11 @@ const VehicleList: React.FC = () => {
         }),
         columnHelper.accessor('type', {
             header: 'Type',
+            meta: {width: '10%'},
             cell: ({row}) => (
                 <Box sx={{pl: 1}}>
                     <Typography className="f-14" noWrap>
-                        {typeLabel(row.original.type)}
+                        {typeLabel(row.original)}
                     </Typography>
                     <Typography variant="caption" color="textSecondary">
                         {fuelLabel(row.original.fuel_type)}
@@ -329,6 +440,7 @@ const VehicleList: React.FC = () => {
         columnHelper.accessor((v) => v.driver_name ?? '', {
             id: 'driver',
             header: 'Driver',
+            meta: {width: '15%'},
             cell: ({row}) => {
                 const v = row.original;
                 if (v.status === 'archived') return <Typography className="f-14">-</Typography>;
@@ -375,20 +487,13 @@ const VehicleList: React.FC = () => {
         }),
         columnHelper.accessor('mileage', {
             header: `Mileage / ${range.name}`,
-            cell: ({row}) => (
-                <Box sx={{pl: 1, fontVariantNumeric: 'tabular-nums'}}>
-                    <Typography className="f-14" fontWeight={600}>
-                        {formatMiles(row.original.mileage)}
-                    </Typography>
-                    <Typography variant="caption" color="textSecondary">
-                        +{formatMiles(row.original.miles)}
-                    </Typography>
-                </Box>
-            ),
+            meta: {width: '11%'},
+            cell: ({row}) => <MileageCell vehicle={row.original} periodName={range.name} onSaved={() => refresh()} />,
         }),
         columnHelper.accessor((v) => (v.status === 'archived' ? (v.archived_at ?? '') : (nextDue(v)?.date ?? '')), {
             id: 'next_due',
             header: isArchiveView ? 'Archived on' : 'Next due',
+            meta: {width: '15%'},
             cell: ({row}) =>
                 row.original.status === 'archived' ? (
                     <Typography className="f-14" sx={{pl: 1}}>
@@ -401,6 +506,7 @@ const VehicleList: React.FC = () => {
         columnHelper.accessor((v) => v.costs, {
             id: 'costs',
             header: `Costs · ${range.name}`,
+            meta: {width: '9%'},
             cell: ({row}) => (
                 <Typography className="f-14" sx={{pl: 1, fontVariantNumeric: 'tabular-nums'}}>
                     {money(row.original.costs)}
@@ -410,6 +516,7 @@ const VehicleList: React.FC = () => {
         columnHelper.accessor((v) => v.permits.total, {
             id: 'permits',
             header: 'Parking permits',
+            meta: {width: '10%'},
             cell: ({row}) => {
                 const {total, attention} = row.original.permits;
                 return (
@@ -429,6 +536,7 @@ const VehicleList: React.FC = () => {
         }),
         columnHelper.accessor('status', {
             header: 'Status',
+            meta: {width: '8%'},
             cell: ({row}) => {
                 const s = statusInfo(row.original.status);
                 return (
@@ -443,26 +551,17 @@ const VehicleList: React.FC = () => {
             header: 'Actions',
             cell: ({row}) => {
                 const v = row.original;
-                const deleteButton = (
-                    <Tooltip title="Delete">
-                        <IconButton color="error" onClick={() => setToDelete(v)}>
-                            <IconTrash size={18} />
-                        </IconButton>
-                    </Tooltip>
-                );
+                // vehicles are archived, not deleted
                 if (v.status === 'archived') {
                     return (
-                        <Stack direction="row" spacing={0.5} alignItems="center">
-                            <Button
-                                size="small"
-                                variant="outlined"
-                                startIcon={<IconArrowBackUp size={16} />}
-                                onClick={() => handleRestore(v)}
-                            >
-                                Restore
-                            </Button>
-                            {deleteButton}
-                        </Stack>
+                        <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<IconArrowBackUp size={16} />}
+                            onClick={() => handleRestore(v)}
+                        >
+                            Restore
+                        </Button>
                     );
                 }
                 return (
@@ -477,7 +576,6 @@ const VehicleList: React.FC = () => {
                                 <IconArchive size={18} />
                             </IconButton>
                         </Tooltip>
-                        {deleteButton}
                     </Stack>
                 );
             },
@@ -535,7 +633,7 @@ const VehicleList: React.FC = () => {
                     return [
                         v.registration,
                         v.make_model,
-                        typeLabel(v.type),
+                        typeLabel(v),
                         fuelLabel(v.fuel_type),
                         statusInfo(v.status).label,
                         v.driver_name ?? '',
@@ -566,7 +664,7 @@ const VehicleList: React.FC = () => {
         actions: 'In the Action Centre',
         defects: 'From daily checklists',
         checks: 'Done / needed today',
-        mot: 'Past the MOT date',
+        overdue: 'MOT, service, insurance, tax, tyres...',
         service: 'Past the service date',
     };
 
@@ -615,13 +713,13 @@ const VehicleList: React.FC = () => {
             href: '/apps/vehicles/action-centre?section=checks',
         },
         {
-            key: 'mot',
-            label: 'MOT overdue',
-            value: stats.mot,
+            key: 'overdue',
+            label: 'Overdue',
+            value: stats.overdue,
             icon: <IconCalendarX size={22} />,
             color: 'error',
-            filter: 'mot',
-            alert: stats.mot > 0,
+            filter: 'overdue',
+            alert: stats.overdue > 0,
         },
         {
             key: 'service',
@@ -697,7 +795,7 @@ const VehicleList: React.FC = () => {
                                 {
                                     key: 'type',
                                     label: 'Type',
-                                    options: VEHICLE_TYPES.map((t) => ({value: t.value, label: t.label})),
+                                    options: FLEET_TYPES.map((t) => ({value: String(t.id), label: t.name})),
                                 },
                                 ...(isArchiveView
                                     ? []
@@ -801,7 +899,12 @@ const VehicleList: React.FC = () => {
                 </Stack>
                 <Divider />
 
-                <InventoryTable table={table} loading={loading} rowCount={rows.length} onRowClick={openVehicle} />
+                <InventoryTable
+                    table={table}
+                    loading={loading}
+                    rowCount={rows.length}
+                    onRowClick={openVehicle}
+                />
                 <Divider />
                 <TablePaginationFooter table={table} totalRows={rows.length} />
             </Box>
@@ -831,24 +934,6 @@ const VehicleList: React.FC = () => {
                 confirmLabel="Archive"
                 onClose={() => setToArchive(null)}
                 onConfirm={handleArchive}
-            />
-
-            <ConfirmDialog
-                open={!!toDelete}
-                title="Delete vehicle"
-                message={
-                    toDelete
-                        ? `Delete
-                            ${toDelete.registration}? It disappears from the list and the archive, and its registration can be added again. ${
-                                toDelete.driver_name
-                                    ? `${toDelete.driver_name} will no longer see it in their app. `
-                                    : ''
-                            }Use Archive instead when the vehicle is sold and you want to keep it with the past vehicles.`
-                        : ''
-                }
-                confirmLabel="Delete"
-                onClose={() => setToDelete(null)}
-                onConfirm={handleDelete}
             />
         </Box>
     );

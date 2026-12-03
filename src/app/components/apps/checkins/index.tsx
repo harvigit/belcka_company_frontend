@@ -849,12 +849,12 @@ const CheckinsList = ({ embedded = false }: { embedded?: boolean } = {}) => {
   }));
 
   // When embedded in the project list drawer, that page already checks the
-  // same "Project" permission, so skip a second guard (and its user/profile call).
+  // same "Commercial" permission, so skip a second guard (and its user/profile call).
   const withPermissionGuard = (children: React.ReactNode) =>
     embedded ? (
       <>{children}</>
     ) : (
-      <PermissionGuard permission="Project">{children}</PermissionGuard>
+      <PermissionGuard permission="Commercial">{children}</PermissionGuard>
     );
 
   return withPermissionGuard(

@@ -57,6 +57,7 @@ export type ExpenseCategoryList = {
   name: string;
   company_name?: string;
   is_transport_category?: boolean;
+  is_vehicle_category?: boolean;
   image_url?: string;
   thumb_url?: string;
 };
@@ -116,6 +117,7 @@ const TablePagination = () => {
     name: "",
     company_id: company?.company_id,
     is_transport_category: false,
+    is_vehicle_category: false,
     image: null,
   });
 
@@ -152,6 +154,7 @@ const TablePagination = () => {
       name: "",
       company_id: company?.company_id,
       is_transport_category: false,
+      is_vehicle_category: false,
     });
     setDrawerOpen(true);
   };
@@ -164,6 +167,7 @@ const TablePagination = () => {
       payload.append("name", formData.name);
       payload.append("company_id", String(formData.company_id));
       payload.append("is_transport_category", String(formData.is_transport_category));
+      payload.append("is_vehicle_category", String(!!formData.is_vehicle_category));
       
       if (formData.image) {
         payload.append("image", formData.image);
@@ -179,6 +183,7 @@ const TablePagination = () => {
           name: "",
           company_id: company?.company_id,
           is_transport_category: false,
+          is_vehicle_category: false,
           image: null,
         });
         setEditDrawerOpen(false);
@@ -201,6 +206,7 @@ const TablePagination = () => {
       payload.append("name", formData.name);
       payload.append("company_id", String(formData.company_id));
       payload.append("is_transport_category", String(formData.is_transport_category));
+      payload.append("is_vehicle_category", String(!!formData.is_vehicle_category));
       
       if (formData.image) {
         payload.append("image", formData.image);
@@ -216,6 +222,7 @@ const TablePagination = () => {
           name: "",
           company_id: company?.company_id,
           is_transport_category: false,
+          is_vehicle_category: false,
           image: null,
         });
         fetchExpenseCategories();
@@ -231,15 +238,20 @@ const TablePagination = () => {
     }
   };
 
-  const handleTransportToggle = async (id: number, currentValue: boolean) => {
+  const handleCategoryToggle = async (
+    id: number,
+    field: "is_transport_category" | "is_vehicle_category",
+    currentValue: boolean,
+  ) => {
     if (togglingIds.has(id)) return;
 
     setTogglingIds((prev) => new Set(prev).add(id));
+    const label = field === "is_vehicle_category" ? "Vehicle" : "Transport";
 
     try {
       const payload = {
         id: id,
-        is_transport_category: !currentValue,
+        [field]: !currentValue,
         company_id: company?.company_id,
       };
 
@@ -249,13 +261,13 @@ const TablePagination = () => {
       );
 
       if (result.data.IsSuccess === true) {
-        toast.success("Transport category status updated successfully");
+        toast.success(`${label} category status updated successfully`);
         fetchExpenseCategories();
       } else {
         toast.error(result.data.message || "Failed to update");
       }
     } catch (error) {
-      toast.error("Failed to update transport status");
+      toast.error(`Failed to update ${label.toLowerCase()} status`);
     } finally {
       setTogglingIds((prev) => {
         const newSet = new Set(prev);
@@ -273,6 +285,7 @@ const TablePagination = () => {
         name: "",
         company_id: company?.company_id || 0,
         is_transport_category: false,
+        is_vehicle_category: false,
         image: null,
       });
       setSelectedCategoryId(id);
@@ -441,9 +454,43 @@ const TablePagination = () => {
             <IOSSwitch
               checked={item.is_transport_category ?? false}
               onChange={() =>
-                handleTransportToggle(
+                handleCategoryToggle(
                   item.id,
+                  "is_transport_category",
                   item.is_transport_category ?? false,
+                )
+              }
+              disabled={isToggling}
+            />
+          </Box>
+        );
+      },
+    }),
+
+    columnHelper.accessor("is_vehicle_category", {
+      id: "is_vehicle_category",
+      header: "Vehicle",
+      enableSorting: true,
+      cell: ({ row }) => {
+        const item = row.original;
+        const isToggling = togglingIds.has(item.id);
+
+        return (
+          <Box
+            sx={{
+              display: "flex",
+              justifyContent: "flex-start",
+              pl: 2,
+              py: 0.5,
+            }}
+          >
+            <IOSSwitch
+              checked={item.is_vehicle_category ?? false}
+              onChange={() =>
+                handleCategoryToggle(
+                  item.id,
+                  "is_vehicle_category",
+                  item.is_vehicle_category ?? false,
                 )
               }
               disabled={isToggling}

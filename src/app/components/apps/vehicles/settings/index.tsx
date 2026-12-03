@@ -32,12 +32,14 @@ import FleetNav, {FLEET_PAGE_SX} from '../shared/fleet-nav';
 import {RecordTable, Section} from '../shared/common';
 import {
     applyRules,
+    applyTypes,
     Connection,
     CONNECTION_KIND,
     DailyCheckItem,
     DEFAULT_FLEET_RULES,
     DriverOption,
     FleetRules,
+    FleetVehicleType,
     formatDate,
     OnboardingTemplate,
 } from '../lib/types';
@@ -45,6 +47,7 @@ import {useDrivers} from '../hooks/useDrivers';
 import {DriverName, NoCompany, PersonInline} from '../shared';
 
 type DailyCheckForm = {id?: number; title: string; all_drivers: boolean; driver_ids: number[]};
+type VehicleTypeForm = {id?: number; name: string; hint: string; is_private: boolean};
 
 type NumberRule = Exclude<keyof FleetRules, 'odometerEveryFill' | 'motValidMonths'>;
 
@@ -91,6 +94,9 @@ const SettingsPage: React.FC = () => {
     const [templates, setTemplates] = useState<OnboardingTemplate[]>([]);
     const [dailyChecks, setDailyChecks] = useState<DailyCheckItem[]>([]);
     const [connections, setConnections] = useState<Connection[]>([]);
+    const [vehicleTypes, setVehicleTypes] = useState<FleetVehicleType[]>([]);
+    const [editingType, setEditingType] = useState<VehicleTypeForm | null>(null);
+    const [typeToDelete, setTypeToDelete] = useState<FleetVehicleType | null>(null);
     const [navRefresh, setNavRefresh] = useState(0);
 
     const [form, setForm] = useState<Record<string, string>>({});
@@ -121,6 +127,8 @@ const SettingsPage: React.FC = () => {
                 setTemplates(info.templates ?? []);
                 setDailyChecks(info.daily_checks ?? []);
                 setConnections(info.connections ?? []);
+                setVehicleTypes(info.vehicle_types ?? []);
+                applyTypes(info.vehicle_types);
             })
             .catch(() => undefined) // the API's message is already shown
             .finally(() => !cancelled && setLoading(false));
@@ -288,6 +296,97 @@ const SettingsPage: React.FC = () => {
                             </Grid>
                         ))}
                     </Grid>
+                </Section>
+
+                <Divider />
+
+                <Section
+                    title="Vehicle types"
+                    subtitle="The types to choose from on the vehicle form. A type used by current vehicles can't be deleted."
+                    actions={
+                        <Button
+                            variant="contained"
+                            startIcon={<IconPlus size={16} />}
+                            onClick={() => setEditingType({name: '', hint: '', is_private: false})}
+                        >
+                            Add vehicle type
+                        </Button>
+                    }
+                >
+                    <RecordTable<FleetVehicleType>
+                        rows={vehicleTypes}
+                        empty="No vehicle types yet. Add the types your fleet uses."
+                        columns={[
+                            {
+                                header: 'Type',
+                                render: (t) => (
+                                    <Box>
+                                        <Stack direction="row" spacing={1} alignItems="center">
+                                            <Typography fontWeight={600}>{t.name}</Typography>
+                                            {t.is_private && (
+                                                <Chip size="small" color="secondary" variant="outlined" label="Private car" />
+                                            )}
+                                        </Stack>
+                                        {t.hint && (
+                                            <Typography variant="caption" color="textSecondary">
+                                                {t.hint}
+                                            </Typography>
+                                        )}
+                                    </Box>
+                                ),
+                            },
+                            {
+                                header: 'In use',
+                                render: (t) => {
+                                    const n = t.in_use ?? 0;
+                                    return (
+                                        <Chip
+                                            size="small"
+                                            variant="outlined"
+                                            label={`${n} vehicle${n === 1 ? '' : 's'}`}
+                                        />
+                                    );
+                                },
+                            },
+                            {
+                                header: '',
+                                align: 'right',
+                                render: (t) => {
+                                    const n = t.in_use ?? 0;
+                                    return (
+                                        <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                                            <Tooltip title="Edit">
+                                                <IconButton
+                                                    color="primary"
+                                                    onClick={() =>
+                                                        setEditingType({
+                                                            id: t.id,
+                                                            name: t.name,
+                                                            hint: t.hint,
+                                                            is_private: t.is_private,
+                                                        })
+                                                    }
+                                                >
+                                                    <IconEdit size={18} />
+                                                </IconButton>
+                                            </Tooltip>
+                                            <Tooltip title={n ? 'In use by current vehicles' : 'Delete'}>
+                                                <span>
+                                                    <IconButton
+                                                        color="error"
+                                                        disabled={n > 0}
+                                                        onClick={() => setTypeToDelete(t)}
+                                                    >
+                                                        <IconTrash size={18} />
+                                                    </IconButton>
+                                                </span>
+                                            </Tooltip>
+                                        </Stack>
+                                    );
+                                },
+                            },
+                        ]}
+                    />
                 </Section>
 
                 <Divider />
@@ -596,6 +695,28 @@ const SettingsPage: React.FC = () => {
                 </Box>
             </Box>
 
+            <VehicleTypeDrawer
+                value={editingType}
+                inUse={vehicleTypes.find((t) => t.id === editingType?.id)?.in_use ?? 0}
+                names={vehicleTypes.filter((t) => t.id !== editingType?.id).map((t) => t.name.toLowerCase())}
+                onClose={() => setEditingType(null)}
+                onSave={async (t) => {
+                    try {
+                        const res = await api.post('vehicles/settings/save-vehicle-type', t);
+                        const saved: FleetVehicleType = res.data.info;
+                        const next = vehicleTypes.some((x) => x.id === saved.id)
+                            ? vehicleTypes.map((x) => (x.id === saved.id ? {...saved, in_use: x.in_use} : x))
+                            : [...vehicleTypes, {...saved, in_use: 0}];
+                        setVehicleTypes(next);
+                        applyTypes(next);
+                    } catch {
+                        return;
+                    }
+                    toast.success(t.id ? `${t.name} updated.` : `${t.name} added.`);
+                    setEditingType(null);
+                }}
+            />
+
             <TemplateDrawer
                 value={editing}
                 names={templates.filter((t) => t.id !== editing?.id).map((t) => t.name.toLowerCase())}
@@ -698,6 +819,30 @@ const SettingsPage: React.FC = () => {
                 }}
             />
             <ConfirmDialog
+                open={!!typeToDelete}
+                title="Delete vehicle type"
+                message={
+                    typeToDelete
+                        ? `Delete ${typeToDelete.name}? It can no longer be chosen; archived vehicles keep showing it.`
+                        : ''
+                }
+                confirmLabel="Delete"
+                onClose={() => setTypeToDelete(null)}
+                onConfirm={async () => {
+                    if (!typeToDelete) return;
+                    try {
+                        await api.post('vehicles/settings/delete-vehicle-type', {id: typeToDelete.id});
+                    } catch {
+                        return;
+                    }
+                    const next = vehicleTypes.filter((x) => x.id !== typeToDelete.id);
+                    setVehicleTypes(next);
+                    applyTypes(next);
+                    toast.success(`${typeToDelete.name} deleted.`);
+                    setTypeToDelete(null);
+                }}
+            />
+            <ConfirmDialog
                 open={!!checkToDelete}
                 title="Delete daily check"
                 message={
@@ -720,6 +865,104 @@ const SettingsPage: React.FC = () => {
                 }}
             />
         </Box>
+    );
+};
+
+const VehicleTypeDrawer: React.FC<{
+    value: VehicleTypeForm | null;
+    names: string[];
+    onClose: () => void;
+    onSave: (t: VehicleTypeForm) => Promise<void>;
+    // current vehicles of the type: Private car can't change while they use it
+    inUse: number;
+}> = ({value, names, inUse, onClose, onSave}) => {
+    const [form, setForm] = useState<VehicleTypeForm>({name: '', hint: '', is_private: false});
+    const [showErrors, setShowErrors] = useState(false);
+    const [saving, setSaving] = useState(false);
+
+    useEffect(() => {
+        if (value) {
+            setForm(value);
+            setShowErrors(false);
+        }
+    }, [value]);
+
+    if (!value) return null;
+    const name = form.name.trim();
+    const locked = !!value.id && inUse > 0;
+    const nameError = !name
+        ? showErrors
+            ? 'Enter a name.'
+            : ''
+        : names.includes(name.toLowerCase())
+          ? 'There is already a type with this name.'
+          : '';
+
+    const submit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setShowErrors(true);
+        if (!name || nameError) {
+            toast.error('Please check the highlighted fields.');
+            return;
+        }
+        setSaving(true);
+        try {
+            await onSave({...form, name, hint: form.hint.trim()});
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <FormDrawer
+            open
+            title={value.id ? 'Edit vehicle type' : 'Add vehicle type'}
+            onClose={onClose}
+            onSubmit={submit}
+            isSaving={saving}
+            submitLabel="Save type"
+        >
+            <FormField label="Name *" hint={nameError ? undefined : 'e.g. Company van, Pool car, Lorry'}>
+                <CustomTextField
+                    fullWidth
+                    autoFocus
+                    value={form.name}
+                    onChange={(e: any) => setForm((f) => ({...f, name: e.target.value.slice(0, 40)}))}
+                    error={!!nameError}
+                    helperText={nameError}
+                />
+            </FormField>
+            <FormField label="Description" hint="Shown under the type on the vehicle form.">
+                <CustomTextField
+                    fullWidth
+                    multiline
+                    minRows={2}
+                    value={form.hint}
+                    onChange={(e: any) => setForm((f) => ({...f, hint: e.target.value.slice(0, 160)}))}
+                />
+            </FormField>
+            <FormField label="Private car">
+                <Box>
+                    <FormControlLabel
+                        sx={{ml: 0}}
+                        control={
+                            <IOSSwitch
+                                sx={{mr: 1}}
+                                checked={form.is_private}
+                                disabled={locked}
+                                onChange={(e) => setForm((f) => ({...f, is_private: e.target.checked}))}
+                            />
+                        }
+                        label={<Typography variant="body2">Is private car</Typography>}
+                    />
+                </Box>
+                <Typography variant="caption" color="textSecondary" display="block" mt={0.5}>
+                    {locked
+                        ? `${inUse} vehicle${inUse === 1 ? ' uses' : 's use'} this type, so this can't change. Add a new type instead.`
+                        : "Employee's own car: only the MOT is tracked, no photo or daily checks, and the driver claims business mileage."}
+                </Typography>
+            </FormField>
+        </FormDrawer>
     );
 };
 

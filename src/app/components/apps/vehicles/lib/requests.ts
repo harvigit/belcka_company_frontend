@@ -69,7 +69,8 @@ export const saveVehicle = async (form: VehicleForm, driver: DriverOption | null
     const body = {
         registration: form.registration.trim(),
         make_model: form.make_model.trim(),
-        type: form.type,
+        // the company's type (Settings); empty for none
+        type_id: form.type_id ?? null,
         fuel_type: form.fuel_type,
         mileage: Number(form.mileage || 0),
         status: form.status,

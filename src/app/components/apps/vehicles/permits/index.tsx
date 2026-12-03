@@ -251,7 +251,7 @@ const PermitsPage: React.FC = () => {
                     <Typography
                         className="f-14"
                         sx={{pl: 1}}
-                        color={state === 'expired' ? 'error' : state === 'expiring' ? 'warning.main' : undefined}
+                        color={state === 'expired' ? 'error' : state === 'expiring' ? 'warning.dark' : undefined}
                         fontWeight={state === 'expiring' || state === 'expired' ? 600 : undefined}
                     >
                         {formatDate(row.original.valid_until)}
