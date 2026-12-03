@@ -48,6 +48,7 @@ import { ScopeOfWorksCard } from "./scope";
 import { ClientApprovalLine } from "./client-approval";
 import { VoAction } from "./variations/types";
 import { WARN_TEXT } from "@/app/components/apps/surveys/shared/colors";
+import { useInstantToggle } from "@/app/components/apps/surveys/shared/useInstantToggle";
 
 const qtyText = (qty: number | null, unit: string | null) => (qty === null ? "–" : `${qty.toLocaleString("en-GB")} ${uomLabel(unit)}`);
 const urls = (photos: SurveyPhoto[]) => photos.map((p) => p.url ?? p.file_name ?? "Photo");
@@ -311,17 +312,18 @@ export const PropertyDetailTab: React.FC<{ s: SurveyDetail; aiEnabled: boolean; 
     if (fileRef.current) fileRef.current.value = "";
   };
 
-  const share = async (shared: boolean) => {
-    setSaving(true);
+  // the switch moves at once; the page refreshes in the background (it used to wait for the whole survey to reload)
+  const [sharedNow, share] = useInstantToggle(!!pd?.shared, async (shared) => {
     try {
       const res = await api.put(`surveys/${s.id}/property-detail`, { shared });
       toast.success(res.data.message);
       onChanged();
+      return true;
     } catch (e) {
       toast.error(apiMessage(e, "Could not change sharing."));
+      return false;
     }
-    setSaving(false);
-  };
+  });
 
   const remove = async () => {
     setSaving(true);
@@ -421,13 +423,13 @@ export const PropertyDetailTab: React.FC<{ s: SurveyDetail; aiEnabled: boolean; 
         />
         {manage && (
         <Stack direction="row" spacing={1.5} alignItems="center" mt={1.5}>
-          <Switch checked={pd.shared} disabled={saving} onChange={(e) => share(e.target.checked)} />
+          <Switch checked={sharedNow} disabled={saving} onChange={(e) => share(e.target.checked)} />
           <Box>
             <Typography className="f-14" fontWeight={600}>
               Share property detail with the surveyor
             </Typography>
             <Typography variant="caption" color="textSecondary">
-              {pd.shared ? "On: the surveyor can see these details in the app." : "Off: the surveyor sees a short note instead. You still see it here."}
+              {sharedNow ? "On: the surveyor can see these details in the app." : "Off: the surveyor sees a short note instead. You still see it here."}
             </Typography>
           </Box>
         </Stack>

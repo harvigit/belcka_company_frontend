@@ -44,6 +44,7 @@ import { NhfHit } from "../settings/templates/types";
 import { InspectionData } from "../list/types";
 import { QsDetail, QsLine, gbp } from "../qs/types";
 import { NoteDialog } from "../qs/NoteDialog";
+import { useInstantToggle } from "@/app/components/apps/surveys/shared/useInstantToggle";
 
 // Survey page › QS pricing, the same as the demo: status bar with the actions, totals, what is left,
 // then one table (a row per work). Edit opens the line: the surveyor's evidence on the left, the price on the right.
@@ -554,6 +555,8 @@ const QsPricing: React.FC<{ surveyId: number; ins: InspectionData | null; onChan
   const [open, setOpen] = useState<number | null>(null);
   const [ask, setAsk] = useState<"rework" | "reopen" | "approve" | null>(null);
   const [busy, setBusy] = useState(false);
+  // VAT switch: moves at once; the totals follow when the QS data reloads
+  const [vatNow, setVat] = useInstantToggle(!!d?.totals.vat_on, (vat) => run(() => api.put(`survey-qs/${surveyId}/vat`, { vat }), "Could not change VAT.", { quiet: true, survey: true }));
   const [issueDocs, setIssueDocs] = useState(true);
 
   const load = useCallback(async () => {
@@ -707,9 +710,9 @@ const QsPricing: React.FC<{ surveyId: number; ins: InspectionData | null; onChan
               <Stack direction="row" alignItems="center" component="span">
                 <Switch
                   size="small"
-                  checked={t.vat_on}
-                  disabled={ro || busy}
-                  onChange={(e) => run(() => api.put(`survey-qs/${surveyId}/vat`, { vat: e.target.checked }), "Could not change VAT.", { quiet: true, survey: true })}
+                  checked={vatNow}
+                  disabled={ro}
+                  onChange={(e) => setVat(e.target.checked)}
                 />
                 <span>VAT 20%</span>
               </Stack>
