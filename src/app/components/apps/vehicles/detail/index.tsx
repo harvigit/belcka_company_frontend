@@ -25,6 +25,7 @@ import BlankCard from '@/app/components/shared/BlankCard';
 import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
 import AssignDriverDialog from '../shared/assign-dialog';
 import {NoCompany, RegPlate} from '../shared';
+import {FLEET_PAGE_SX} from '../shared/fleet-nav';
 import {
     Activity,
     applyRules,
@@ -290,10 +291,11 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
     const tabProps = {vehicle, events, onAdd: setAddKind, readOnly};
 
     return (
-        <BlankCard>
-            <CardContent sx={{pt: 1.5}}>
+        <BlankCard sx={{height: FLEET_PAGE_SX.height, display: 'flex', flexDirection: 'column'}}>
+            <CardContent sx={{pt: 1.5, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column'}}>
                 <Stack
                     direction={{xs: 'column', md: 'row'}}
+                    flexShrink={0}
                     justifyContent="space-between"
                     alignItems={{md: 'center'}}
                     spacing={2}
@@ -354,7 +356,7 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                 {isArchived && (
                     <Alert
                         severity="info"
-                        sx={{mt: 2}}
+                        sx={{mt: 2, flexShrink: 0}}
                         action={
                             <Button
                                 color="inherit"
@@ -383,7 +385,7 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                     onChange={(_, value: TabValue) => changeTab(value)}
                     variant="scrollable"
                     scrollButtons="auto"
-                    sx={{mt: 2, borderBottom: 1, borderColor: 'divider'}}
+                    sx={{mt: 2, flexShrink: 0, borderBottom: 1, borderColor: 'divider'}}
                 >
                     {TABS.map((t) => (
                         <Tab
@@ -409,7 +411,8 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                     ))}
                 </Tabs>
 
-                <Box pt={3}>
+                {/* the tables fill this space and scroll inside; other tabs scroll here */}
+                <Box pt={3} sx={{flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column'}}>
                     {tab === 'overview' && (
                         <Overview
                             vehicle={vehicle}

@@ -64,13 +64,29 @@ export const StatTile: React.FC<{
     </Paper>
 );
 
+const FILL_SX = {
+    flex: 1,
+    minHeight: 280,
+    display: 'flex',
+    flexDirection: 'column',
+    '& > .MuiTableContainer-root': {flex: 1, minHeight: 0, overflow: 'auto'},
+    '& > .MuiTableContainer-root thead th': {
+        position: 'sticky',
+        top: 0,
+        zIndex: 1,
+        backgroundColor: 'background.paper',
+    },
+} as const;
+
 export const Section: React.FC<{
     title: string;
     subtitle?: React.ReactNode;
     actions?: React.ReactNode;
+    // take the rest of the tab's height; the table scrolls inside with its header kept on top
+    fill?: boolean;
     children: React.ReactNode;
-}> = ({title, subtitle, actions, children}) => (
-    <Box>
+}> = ({title, subtitle, actions, fill, children}) => (
+    <Box sx={fill ? FILL_SX : undefined}>
         <Stack
             direction={{xs: 'column', sm: 'row'}}
             justifyContent="space-between"

@@ -33,6 +33,7 @@ const DriversTab: React.FC<DriversTabProps> = ({vehicle, logs, events, readOnly,
 
     return (
         <Section
+            fill
             title="Driver history"
             subtitle="Who had this vehicle and when. A new row starts every time the driver changes."
             actions={

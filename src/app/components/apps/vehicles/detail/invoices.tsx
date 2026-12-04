@@ -109,7 +109,7 @@ const InvoicesTab: React.FC<InvoicesTabProps> = ({vehicle, events, readOnly, onA
     };
 
     return (
-        <Box display="flex" flexDirection="column" gap={3}>
+        <Box display="flex" flexDirection="column" flex={1} minHeight={0} gap={3}>
             <Grid container spacing={2}>
                 <Grid size={{xs: 12, sm: 4}}>
                     <StatTile tone="blue" label="All costs" value={money(total)} sub={`${costs.length} records`} />
@@ -128,6 +128,7 @@ const InvoicesTab: React.FC<InvoicesTabProps> = ({vehicle, events, readOnly, onA
             </Grid>
 
             <Section
+                fill
                 title="Invoices and costs"
                 subtitle="Every cost of this vehicle in one place, including fuel, MOT, service and tyres."
                 actions={

@@ -95,7 +95,7 @@ export const MaintenanceTab: React.FC<TabProps> = (props) => {
     const rows = events.filter((e) => ['mot', 'service', 'other_cost'].includes(e.kind)).sort(newestFirst);
     const due = dueItems(vehicle).filter((d) => d.label !== 'Tyre check');
     return (
-        <Box display="flex" flexDirection="column" gap={3}>
+        <Box display="flex" flexDirection="column" flex={1} minHeight={0} gap={3}>
             <Grid container spacing={2}>
                 {due.map((d, i) => (
                     <Grid key={d.label} size={{xs: 12, sm: 6, md: 3}}>
@@ -109,6 +109,7 @@ export const MaintenanceTab: React.FC<TabProps> = (props) => {
                 ))}
             </Grid>
             <Section
+                fill
                 title="MOT and service history"
                 subtitle={
                     vehicle.type === 'private'
@@ -168,7 +169,7 @@ export const TyresTab: React.FC<TabProps> = (props) => {
     // latest check with all four tyres, shown around the car
     const lastCheck = rows.find((e) => e.kind === 'tyre_check' && e.tread && Object.keys(e.tread).length);
     return (
-        <Box display="flex" flexDirection="column" gap={3}>
+        <Box display="flex" flexDirection="column" flex={1} minHeight={0} gap={3}>
             <Grid container spacing={2}>
                 <Grid size={{xs: 12, sm: 4}}>
                     <StatTile
@@ -254,6 +255,7 @@ export const TyresTab: React.FC<TabProps> = (props) => {
             )}
 
             <Section
+                fill
                 title="Tyre history"
                 actions={
                     <>
@@ -376,7 +378,7 @@ export const FuelTab: React.FC<
     const allUse = fuelUse(events);
 
     return (
-        <Box display="flex" flexDirection="column" gap={3}>
+        <Box display="flex" flexDirection="column" flex={1} minHeight={0} gap={3}>
             <Grid container spacing={2}>
                 <Grid size={{xs: 12, sm: 4}}>
                     <StatTile
@@ -516,6 +518,7 @@ export const FuelTab: React.FC<
             </Section>
 
             <Section
+                fill
                 title="Fuel log"
                 actions={
                     <>
@@ -694,7 +697,7 @@ export const MileageTab: React.FC<TabProps> = (props) => {
     const last365 = since(365);
 
     return (
-        <Box display="flex" flexDirection="column" gap={3}>
+        <Box display="flex" flexDirection="column" flex={1} minHeight={0} gap={3}>
             <Grid container spacing={2}>
                 <Grid size={{xs: 12, sm: 4}}>
                     <StatTile
@@ -720,6 +723,7 @@ export const MileageTab: React.FC<TabProps> = (props) => {
                 </Grid>
             </Grid>
             <Section
+                fill
                 title="Odometer readings"
                 subtitle="Readings come from fuel, service, MOT and tyre records, or are added here."
                 actions={<AddButton label="Add reading" onClick={() => onAdd('mileage')} primary hidden={readOnly} />}
@@ -825,8 +829,8 @@ export const ActivityTab: React.FC<{
     const changeRows = [...changes].sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id);
 
     return (
-        <Box display="flex" flexDirection="column" gap={3}>
-            <Section title="History" subtitle="Everything recorded for this vehicle, newest first.">
+        <Box display="flex" flexDirection="column" flex={1} minHeight={0} gap={3}>
+            <Section fill title="History" subtitle="Everything recorded for this vehicle, newest first.">
                 <RecordTable
                     rows={rows}
                     empty="Nothing recorded yet."
@@ -877,6 +881,7 @@ export const ActivityTab: React.FC<{
             </Section>
 
             <Section
+                fill
                 title="Changes"
                 subtitle="Who added, changed or removed something on this vehicle."
                 actions={

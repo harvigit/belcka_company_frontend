@@ -769,7 +769,7 @@ const VehicleList: React.FC = () => {
                 </Grid>
             )}
 
-            <Box sx={{flex: 1, display: 'flex', flexDirection: 'column'}}>
+            <Box sx={{flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column'}}>
                 <Stack mx={2} my={1.5} justifyContent="space-between" direction={{xs: 'column', sm: 'row'}} spacing={2}>
                     <Grid display="flex" gap={1} alignItems="center" flexWrap="wrap">
                         <TextField

@@ -31,7 +31,7 @@ const PermitsTab: React.FC<PermitsTabProps> = ({vehicle, permits, readOnly, onAd
     const pending = permits.filter((p) => p.status === 'pending');
 
     return (
-        <Box display="flex" flexDirection="column" gap={2}>
+        <Box display="flex" flexDirection="column" flex={1} minHeight={0} gap={2}>
             {pending.length > 0 && !readOnly && (
                 <Alert severity="warning">
                     {pending.length} permit request{pending.length > 1 ? 's' : ''} from the driver app{' '}
@@ -39,6 +39,7 @@ const PermitsTab: React.FC<PermitsTabProps> = ({vehicle, permits, readOnly, onAd
                 </Alert>
             )}
             <Section
+                fill
                 title="Parking permits"
                 subtitle="Council, workplace or resident permits for this registration. A renewal reminder shows 30 days before a permit ends."
                 actions={

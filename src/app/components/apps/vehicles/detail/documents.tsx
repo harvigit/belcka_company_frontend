@@ -63,7 +63,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({vehicle, documents, readOnly
     };
 
     return (
-        <Box display="flex" flexDirection="column" gap={2}>
+        <Box display="flex" flexDirection="column" flex={1} minHeight={0} gap={2}>
             {missing.length > 0 && !readOnly && (
                 <Alert
                     severity="warning"
@@ -77,6 +77,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({vehicle, documents, readOnly
                 </Alert>
             )}
             <Section
+                fill
                 title="Documents"
                 subtitle="Logbook, insurance, MOT certificates and lease papers for this vehicle."
                 actions={
