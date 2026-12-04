@@ -788,6 +788,10 @@ export default function MapGantt({
   const [geofences, setGeofences] = useState<any[]>([]);
   const [selected, setSelected] = useState<any | null>(null);
   const [addresses, setAddresses] = useState<any[]>([]);
+  // Add/Edit Zone need every active company project. resources.projects only
+  // holds projects with users on the map today (get-resources filter), so it
+  // can't be used for the zone forms.
+  const [zoneProjects, setZoneProjects] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [activeTab, setActiveTab] = useState(0);
   // Zone picked in the list or on the map: its row is highlighted and its pin enlarged.
@@ -941,6 +945,22 @@ export default function MapGantt({
     }
   };
 
+  const loadZoneProjects = async () => {
+    if (!user?.company_id) return;
+    try {
+      const res = await api.get(`project/get?company_id=${user.company_id}`);
+      if (res.data?.IsSuccess) {
+        setZoneProjects(
+          (res.data.info || [])
+            .filter((p: any) => p.status !== false)
+            .map((p: any) => ({ id: p.id, name: p.name })),
+        );
+      }
+    } catch (err) {
+      console.error("Zone projects fetch error:", err);
+    }
+  };
+
   const loadAddressList = async () => {
     try {
       const res = await api.get("address/get", {
@@ -1062,6 +1082,10 @@ export default function MapGantt({
   useEffect(() => {
     if (addZoneOpen || selected?.mode === "edit") loadAddressList();
   }, [addZoneOpen, selected]);
+
+  useEffect(() => {
+    if (addZoneOpen || selected?.mode === "edit") loadZoneProjects();
+  }, [addZoneOpen, selected?.mode, user?.company_id]);
 
   // get-resources only sends company_id (its date params are disabled), so
   // changing the date doesn't need a refetch.
@@ -2030,7 +2054,7 @@ export default function MapGantt({
             projectId={activeProjectId}
             companyId={user.company_id ?? null}
             addresses={addresses}
-            projects={resources.projects}
+            projects={zoneProjects}
           />
         )}
       </Drawer>
@@ -2053,7 +2077,7 @@ export default function MapGantt({
           projectId={activeProjectId}
           companyId={companyId}
           addresses={addresses}
-          projects={resources.projects}
+          projects={zoneProjects}
           activeTab={activeTab}
           onAdded={() => {
             fetchProjectDetail(activeProjectId);
