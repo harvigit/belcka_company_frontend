@@ -1,7 +1,16 @@
 'use client';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Box, Dialog, IconButton, Stack, Tooltip, Typography} from '@mui/material';
-import {IconChevronLeft, IconChevronRight, IconDownload, IconPhoto, IconX} from '@tabler/icons-react';
+import {
+    IconChevronLeft,
+    IconChevronRight,
+    IconDownload,
+    IconPhoto,
+    IconX,
+    IconZoomIn,
+    IconZoomOut,
+    IconZoomReset,
+} from '@tabler/icons-react';
 
 export type ViewerPhoto = {src: string; name?: string};
 
@@ -87,7 +96,12 @@ const download = async (photo: ViewerPhoto) => {
     }
 };
 
-// Photos in a popup: previous / next (also with the arrow keys), download and thumbnails.
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 5;
+const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(z * 100) / 100));
+
+// Photos in a popup: previous / next (also with the arrow keys), zoom (buttons, wheel, double-click,
+// + / - / 0 keys, drag to move around), download and thumbnails.
 const PhotoViewer: React.FC<{photos: ViewerPhoto[]; index: number | null; onClose: () => void}> = ({
     photos,
     index,
@@ -102,6 +116,42 @@ const PhotoViewer: React.FC<{photos: ViewerPhoto[]; index: number | null; onClos
         if (index !== null) setCurrent(Math.min(Math.max(index, 0), Math.max(count - 1, 0)));
     }, [index, count]);
 
+    const [zoom, setZoom] = useState(1);
+    const [offset, setOffset] = useState({x: 0, y: 0});
+    const [dragging, setDragging] = useState(false);
+    const drag = useRef<{x: number; y: number; ox: number; oy: number} | null>(null);
+    const stageRef = useRef<HTMLDivElement | null>(null);
+
+    const zoomTo = (z: number) => {
+        const next = clampZoom(z);
+        setZoom(next);
+        if (next === 1) setOffset({x: 0, y: 0});
+        else setOffset((o) => ({x: (o.x * next) / zoom, y: (o.y * next) / zoom}));
+    };
+    const resetZoom = () => {
+        setZoom(1);
+        setOffset({x: 0, y: 0});
+    };
+
+    // each photo starts fitted
+    useEffect(resetZoom, [current, index]);
+
+    // the wheel needs a non-passive listener so the page doesn't scroll while zooming
+    useEffect(() => {
+        const el = stageRef.current;
+        if (!el) return;
+        const onWheel = (e: WheelEvent) => {
+            e.preventDefault();
+            setZoom((z) => {
+                const next = clampZoom(z * (e.deltaY < 0 ? 1.2 : 1 / 1.2));
+                setOffset((o) => (next === 1 ? {x: 0, y: 0} : {x: (o.x * next) / z, y: (o.y * next) / z}));
+                return next;
+            });
+        };
+        el.addEventListener('wheel', onWheel, {passive: false});
+        return () => el.removeEventListener('wheel', onWheel);
+    });
+
     const go = (step: number) => setCurrent((c) => (c + step + count) % count);
 
     if (!open || !photo) return null;
@@ -113,6 +163,9 @@ const PhotoViewer: React.FC<{photos: ViewerPhoto[]; index: number | null; onClos
             maxWidth="md"
             fullWidth
             onKeyDown={(e) => {
+                if (e.key === '+' || e.key === '=') zoomTo(zoom * 1.5);
+                if (e.key === '-') zoomTo(zoom / 1.5);
+                if (e.key === '0') resetZoom();
                 if (count < 2) return;
                 if (e.key === 'ArrowLeft') go(-1);
                 if (e.key === 'ArrowRight') go(1);
@@ -135,6 +188,34 @@ const PhotoViewer: React.FC<{photos: ViewerPhoto[]; index: number | null; onClos
                         {current + 1} / {count}
                     </Typography>
                 )}
+                <Tooltip title="Zoom out">
+                    <span>
+                        <IconButton onClick={() => zoomTo(zoom / 1.5)} disabled={zoom <= MIN_ZOOM} aria-label="Zoom out">
+                            <IconZoomOut size={20} />
+                        </IconButton>
+                    </span>
+                </Tooltip>
+                <Typography
+                    variant="body2"
+                    color="textSecondary"
+                    sx={{flexShrink: 0, minWidth: 40, textAlign: 'center'}}
+                >
+                    {Math.round(zoom * 100)}%
+                </Typography>
+                <Tooltip title="Zoom in">
+                    <span>
+                        <IconButton onClick={() => zoomTo(zoom * 1.5)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in">
+                            <IconZoomIn size={20} />
+                        </IconButton>
+                    </span>
+                </Tooltip>
+                <Tooltip title="Fit to screen">
+                    <span>
+                        <IconButton onClick={resetZoom} disabled={zoom === 1} aria-label="Fit to screen">
+                            <IconZoomReset size={20} />
+                        </IconButton>
+                    </span>
+                </Tooltip>
                 <Tooltip title="Download">
                     <IconButton onClick={() => download(photo)} aria-label="Download photo">
                         <IconDownload size={20} />
@@ -151,16 +232,54 @@ const PhotoViewer: React.FC<{photos: ViewerPhoto[]; index: number | null; onClos
                 alignItems="center"
                 justifyContent="center"
                 bgcolor="grey.100"
+                overflow="hidden"
                 sx={{height: {xs: '55vh', sm: '65vh'}}}
             >
-                <SafeImage
-                    key={photo.src}
-                    src={photo.src}
-                    alt={photo.name || `Photo ${current + 1}`}
-                    fit="contain"
-                    iconSize={64}
-                    label="Image not available"
-                />
+                <Box
+                    ref={stageRef}
+                    onDoubleClick={() => (zoom > 1 ? resetZoom() : zoomTo(2.5))}
+                    onPointerDown={(e) => {
+                        if (zoom === 1) return;
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        drag.current = {x: e.clientX, y: e.clientY, ox: offset.x, oy: offset.y};
+                        setDragging(true);
+                    }}
+                    onPointerMove={(e) => {
+                        const d = drag.current;
+                        if (!d) return;
+                        setOffset({x: d.ox + e.clientX - d.x, y: d.oy + e.clientY - d.y});
+                    }}
+                    onPointerUp={() => {
+                        drag.current = null;
+                        setDragging(false);
+                    }}
+                    onPointerCancel={() => {
+                        drag.current = null;
+                        setDragging(false);
+                    }}
+                    sx={{
+                        width: '100%',
+                        height: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        userSelect: 'none',
+                        touchAction: zoom > 1 ? 'none' : 'auto',
+                        cursor: zoom > 1 ? (dragging ? 'grabbing' : 'grab') : 'zoom-in',
+                        transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
+                        transition: dragging ? 'none' : 'transform 0.15s ease-out',
+                        '& img': {pointerEvents: 'none'},
+                    }}
+                >
+                    <SafeImage
+                        key={photo.src}
+                        src={photo.src}
+                        alt={photo.name || `Photo ${current + 1}`}
+                        fit="contain"
+                        iconSize={64}
+                        label="Image not available"
+                    />
+                </Box>
                 {count > 1 && (
                     <>
                         <IconButton
