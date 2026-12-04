@@ -10,10 +10,10 @@ import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
 import {
     countsAsCost,
-    EVENT_KINDS,
-    EventKind,
+    EVENT_TYPES,
+    EventType,
     formatDate,
-    INVOICE_KINDS,
+    INVOICE_TYPES,
     money,
     Vehicle,
     VehicleEvent,
@@ -35,7 +35,7 @@ interface InvoicesTabProps {
 }
 
 const blank = () => ({
-    kind: 'repair' as EventKind,
+    type: 'repair' as EventType,
     date: dayjs().format('YYYY-MM-DD'),
     supplier: '',
     invoice_no: '',
@@ -92,7 +92,7 @@ const InvoicesTab: React.FC<InvoicesTabProps> = ({vehicle, events, readOnly, onA
             return;
         }
         const fields = {
-            kind: form.kind,
+            type: form.type,
             date: form.date,
             cost: Number(form.cost),
             supplier: form.supplier.trim(),
@@ -104,7 +104,7 @@ const InvoicesTab: React.FC<InvoicesTabProps> = ({vehicle, events, readOnly, onA
         } catch {
             return;
         }
-        toast.success(`${EVENT_KINDS[form.kind].label} invoice added.`);
+        toast.success(`${EVENT_TYPES[form.type].label} invoice added.`);
         setOpen(false);
     };
 
@@ -158,8 +158,8 @@ const InvoicesTab: React.FC<InvoicesTabProps> = ({vehicle, events, readOnly, onA
                                 <Chip
                                     size="small"
                                     variant="outlined"
-                                    color={EVENT_KINDS[e.kind].color}
-                                    label={EVENT_KINDS[e.kind].label}
+                                    color={EVENT_TYPES[e.type].color}
+                                    label={EVENT_TYPES[e.type].label}
                                 />
                             ),
                         },
@@ -239,12 +239,12 @@ const InvoicesTab: React.FC<InvoicesTabProps> = ({vehicle, events, readOnly, onA
                                 select
                                 size="small"
                                 fullWidth
-                                value={form.kind}
-                                onChange={(e: any) => setForm((f) => ({...f, kind: e.target.value}))}
+                                value={form.type}
+                                onChange={(e: any) => setForm((f) => ({...f, type: e.target.value}))}
                             >
-                                {INVOICE_KINDS.map((k) => (
+                                {INVOICE_TYPES.map((k) => (
                                     <MenuItem key={k} value={k}>
-                                        {EVENT_KINDS[k].label}
+                                        {EVENT_TYPES[k].label}
                                     </MenuItem>
                                 ))}
                             </CustomTextField>

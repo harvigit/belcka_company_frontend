@@ -47,8 +47,8 @@ import {
     CONFLICT_TYPE,
     Connection,
     countsAsCost,
-    EVENT_KINDS,
-    EventKind,
+    EVENT_TYPES,
+    EventType,
     formatDate,
     ImportBatch,
     ImportConflict,
@@ -60,7 +60,7 @@ import {importRows} from '../lib/requests';
 import {vehicleDetailUrl} from '../lib/detail-link';
 
 type Section = 'charges' | 'imports' | 'conflicts';
-const ROAD_KINDS: EventKind[] = ['parking', 'road_charge', 'fine'];
+const ROAD_TYPES: EventType[] = ['parking', 'road_charge', 'fine'];
 
 const RoadCostsPage: React.FC = () => {
     const router = useRouter();
@@ -85,7 +85,7 @@ const RoadCostsPage: React.FC = () => {
         initial && ['charges', 'imports', 'conflicts'].includes(initial) ? initial : 'charges',
     );
     const [search, setSearch] = useState('');
-    const [filters, setFilters] = useState({kind: '', vehicle: '', source: ''});
+    const [filters, setFilters] = useState({type: '', vehicle: '', source: ''});
     const [sorting, setSorting] = useState<SortingState>([]);
     const [pagination, setPagination] = useState({pageIndex: 0, pageSize: 50});
     const [importOpen, setImportOpen] = useState(false);
@@ -96,7 +96,7 @@ const RoadCostsPage: React.FC = () => {
 
     const loadEvents = useCallback(async () => {
         try {
-            const res = await api.get('vehicles/events/get', {params: {kind: ROAD_KINDS.join(',')}});
+            const res = await api.get('vehicles/events/get', {params: {type: ROAD_TYPES.join(',')}});
             setEvents(res.data?.info ?? []);
         } catch {
             // the API's message is already shown
@@ -153,18 +153,18 @@ const RoadCostsPage: React.FC = () => {
     const charges = useMemo(
         () =>
             events
-                .filter((e) => ROAD_KINDS.includes(e.kind) && countsAsCost(e))
+                .filter((e) => ROAD_TYPES.includes(e.type) && countsAsCost(e))
                 .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id),
         [events],
     );
     const yearStart = dayjs().startOf('year').format('YYYY-MM-DD');
-    const sumYear = (kind: EventKind) =>
-        charges.filter((e) => e.kind === kind && e.date >= yearStart).reduce((s, e) => s + (e.cost ?? 0), 0);
+    const sumYear = (type: EventType) =>
+        charges.filter((e) => e.type === type && e.date >= yearStart).reduce((s, e) => s + (e.cost ?? 0), 0);
 
     const rows = useMemo(() => {
         const term = search.trim().toLowerCase();
         return charges.filter((e) => {
-            if (filters.kind && e.kind !== filters.kind) return false;
+            if (filters.type && e.type !== filters.type) return false;
             if (filters.vehicle && String(e.vehicle_id) !== filters.vehicle) return false;
             if (filters.source && (e.import_id ? e.supplier : 'Added by hand') !== filters.source) return false;
             if (!term) return true;
@@ -203,14 +203,14 @@ const RoadCostsPage: React.FC = () => {
                 </Box>
             ),
         }),
-        columnHelper.accessor('kind', {
+        columnHelper.accessor('type', {
             header: 'Type',
             cell: ({row}) => (
                 <Chip
                     size="small"
                     variant="outlined"
-                    color={EVENT_KINDS[row.original.kind].color}
-                    label={EVENT_KINDS[row.original.kind].label}
+                    color={EVENT_TYPES[row.original.type].color}
+                    label={EVENT_TYPES[row.original.type].label}
                 />
             ),
         }),
@@ -287,7 +287,7 @@ const RoadCostsPage: React.FC = () => {
                 rows.map((e) => [
                     formatDate(e.date),
                     e.registration ?? '',
-                    EVENT_KINDS[e.kind].label,
+                    EVENT_TYPES[e.type].label,
                     e.supplier,
                     e.note,
                     e.invoice_no,
@@ -365,7 +365,7 @@ const RoadCostsPage: React.FC = () => {
             {source: source.name, file_name: fileName},
             ready.map((r) => ({
                 vehicle_id: r.vehicleId as number,
-                kind: source.charge_kind ?? 'road_charge',
+                type: source.charge_type ?? 'road_charge',
                 date: r.date,
                 mileage: null,
                 cost: r.amount,
@@ -496,16 +496,16 @@ const RoadCostsPage: React.FC = () => {
                                 value={filters}
                                 onApply={(v) =>
                                     setFilters({
-                                        kind: v.kind ?? '',
+                                        type: v.type ?? '',
                                         vehicle: v.vehicle ?? '',
                                         source: v.source ?? '',
                                     })
                                 }
                                 fields={[
                                     {
-                                        key: 'kind',
+                                        key: 'type',
                                         label: 'Type',
-                                        options: ROAD_KINDS.map((k) => ({value: k, label: EVENT_KINDS[k].label})),
+                                        options: ROAD_TYPES.map((k) => ({value: k, label: EVENT_TYPES[k].label})),
                                     },
                                     {
                                         key: 'vehicle',

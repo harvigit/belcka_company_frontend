@@ -55,9 +55,9 @@ import {
     DailyChecklist,
     DriverLocation,
     FleetPlace,
-    LOCATION_KIND,
-    LocationKind,
-    PLACE_KIND,
+    LOCATION_TYPE,
+    LocationType,
+    PLACE_TYPE,
 } from '../lib/types';
 import {PlaceBadge, PlaceDialog, PlaceDraft, PlacePin} from './places';
 import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
@@ -67,9 +67,9 @@ import {vehicleDetailUrl} from '../lib/detail-link';
 dayjs.extend(relativeTime);
 
 const LONDON = {lat: 51.5574, lng: -0.0906};
-const ALERT_COLOR = LOCATION_KIND.accident.color;
+const ALERT_COLOR = LOCATION_TYPE.accident.color;
 
-const KIND_ICON: Record<LocationKind, React.ElementType> = {
+const TYPE_ICON: Record<LocationType, React.ElementType> = {
     daily_check: IconChecklist,
     fuel: IconGasStation,
     mileage: IconGauge,
@@ -80,7 +80,7 @@ const KIND_ICON: Record<LocationKind, React.ElementType> = {
     mileage_claim: IconRoute,
 };
 
-const OPEN_LABEL: Record<LocationKind, string> = {
+const OPEN_LABEL: Record<LocationType, string> = {
     daily_check: 'Open checklist',
     fuel: 'Open fuel log',
     mileage: 'Open mileage',
@@ -91,17 +91,17 @@ const OPEN_LABEL: Record<LocationKind, string> = {
     mileage_claim: 'Open expenses',
 };
 
-const VEHICLE_TAB: Partial<Record<LocationKind, string>> = {
+const VEHICLE_TAB: Partial<Record<LocationType, string>> = {
     fuel: 'fuel',
     mileage: 'mileage',
     tyre_check: 'tyres',
     photo_check: 'photos',
 };
 
-const colorOf = (p: Pick<DriverLocation, 'kind' | 'alert'>) => (p.alert ? ALERT_COLOR : LOCATION_KIND[p.kind].color);
+const colorOf = (p: Pick<DriverLocation, 'type' | 'alert'>) => (p.alert ? ALERT_COLOR : LOCATION_TYPE[p.type].color);
 
-const KindBadge: React.FC<{point: Pick<DriverLocation, 'kind' | 'alert'>; size?: number}> = ({point, size = 28}) => {
-    const Icon = KIND_ICON[point.kind];
+const TypeBadge: React.FC<{point: Pick<DriverLocation, 'type' | 'alert'>; size?: number}> = ({point, size = 28}) => {
+    const Icon = TYPE_ICON[point.type];
     return (
         <Box
             sx={{
@@ -137,7 +137,7 @@ const MapPin: React.FC<{point: DriverLocation; label: string; active: boolean; o
     >
         <ButtonBase
             onClick={onClick}
-            title={`${point.driver_name} · ${LOCATION_KIND[point.kind].label}`}
+            title={`${point.driver_name} · ${LOCATION_TYPE[point.type].label}`}
             sx={{
                 display: 'flex',
                 alignItems: 'center',
@@ -152,7 +152,7 @@ const MapPin: React.FC<{point: DriverLocation; label: string; active: boolean; o
                 whiteSpace: 'nowrap',
             }}
         >
-            <KindBadge point={point} size={24} />
+            <TypeBadge point={point} size={24} />
             <Typography variant="caption" fontWeight={700} color="#111">
                 {label}
             </Typography>
@@ -282,7 +282,7 @@ const MapPage: React.FC = () => {
     const checklist = checklists.find((c) => c.id === checklistId) ?? null;
 
     const openRecord = (p: DriverLocation) => {
-        if (p.kind === 'daily_check' && p.checklist_id) {
+        if (p.type === 'daily_check' && p.checklist_id) {
             const id = p.checklist_id;
             setChecklistId(id);
             if (checklists.some((c) => c.id === id)) return;
@@ -300,16 +300,16 @@ const MapPage: React.FC = () => {
                 .catch(() => undefined);
             return;
         }
-        if (p.kind === 'accident' && p.defect_id) {
+        if (p.type === 'accident' && p.defect_id) {
             router.push(`/apps/vehicles/action-centre?defect=${p.defect_id}`);
             return;
         }
-        if (p.kind === 'expense' || p.kind === 'mileage_claim') {
+        if (p.type === 'expense' || p.type === 'mileage_claim') {
             router.push('/apps/vehicles/expenses');
             return;
         }
         if (p.vehicle_id) {
-            const tab = VEHICLE_TAB[p.kind];
+            const tab = VEHICLE_TAB[p.type];
             router.push(vehicleDetailUrl(p.vehicle_id, tab));
         }
     };
@@ -328,9 +328,9 @@ const MapPage: React.FC = () => {
             }
         });
     };
-    const placeKinds = [...new Set(places.map((p) => p.kind))];
+    const placeTypes = [...new Set(places.map((p) => p.type))];
 
-    const describe = (p: DriverLocation) => `${LOCATION_KIND[p.kind].label}${p.action ? ` · ${p.action}` : ''}`;
+    const describe = (p: DriverLocation) => `${LOCATION_TYPE[p.type].label}${p.action ? ` · ${p.action}` : ''}`;
 
     if (companyId === null) return <NoCompany />;
 
@@ -456,7 +456,7 @@ const MapPage: React.FC = () => {
                                                 )}
                                             </Stack>
                                             <Stack direction="row" spacing={1} alignItems="center">
-                                                <KindBadge point={p} size={20} />
+                                                <TypeBadge point={p} size={20} />
                                                 <Typography variant="caption" color="textSecondary">
                                                     {describe(p)} · {p.place} · {dayjs(p.at).fromNow()}
                                                 </Typography>
@@ -508,7 +508,7 @@ const MapPage: React.FC = () => {
                                                     >
                                                         {i + 1}
                                                     </Typography>
-                                                    <KindBadge point={s} />
+                                                    <TypeBadge point={s} />
                                                     <Box>
                                                         <Typography variant="body2" fontWeight={600}>
                                                             {dayjs(s.at).format('HH:mm')} · {describe(s)}
@@ -599,7 +599,7 @@ const MapPage: React.FC = () => {
                                             >
                                                 <Box sx={{minWidth: 210, maxWidth: 260}}>
                                                     <Stack direction="row" spacing={1} alignItems="center" mb={0.75}>
-                                                        <PlaceBadge kind={pl.kind} size={22} />
+                                                        <PlaceBadge type={pl.type} size={22} />
                                                         <Typography variant="body2" fontWeight={700} flex={1}>
                                                             {pl.name}
                                                         </Typography>
@@ -613,7 +613,7 @@ const MapPage: React.FC = () => {
                                                         </IconButton>
                                                     </Stack>
                                                     <Typography variant="body2" color="textSecondary" lineHeight={1.4}>
-                                                        {PLACE_KIND[pl.kind].label}
+                                                        {PLACE_TYPE[pl.type].label}
                                                     </Typography>
                                                     {pl.address && (
                                                         <Typography
@@ -692,9 +692,9 @@ const MapPage: React.FC = () => {
                                         >
                                             <Box sx={{minWidth: 210, maxWidth: 260}}>
                                                 <Stack direction="row" spacing={1} alignItems="center" mb={0.75}>
-                                                    <KindBadge point={p} size={22} />
+                                                    <TypeBadge point={p} size={22} />
                                                     <Typography variant="body2" fontWeight={700} flex={1}>
-                                                        {LOCATION_KIND[p.kind].label}
+                                                        {LOCATION_TYPE[p.type].label}
                                                     </Typography>
                                                     <IconButton
                                                         size="small"
@@ -724,7 +724,7 @@ const MapPage: React.FC = () => {
                                                     sx={{mt: 1}}
                                                     onClick={() => openRecord(p)}
                                                 >
-                                                    {OPEN_LABEL[p.kind]}
+                                                    {OPEN_LABEL[p.type]}
                                                 </Button>
                                             </Box>
                                         </InfoWindow>
@@ -782,23 +782,23 @@ const MapPage: React.FC = () => {
                                             rowGap: 0.75,
                                         }}
                                     >
-                                        {(Object.keys(LOCATION_KIND) as LocationKind[]).map((k) => (
+                                        {(Object.keys(LOCATION_TYPE) as LocationType[]).map((k) => (
                                             <Stack key={k} direction="row" spacing={1} alignItems="center" minWidth={0}>
-                                                <KindBadge point={{kind: k}} size={20} />
+                                                <TypeBadge point={{type: k}} size={20} />
                                                 <Typography variant="caption" noWrap>
-                                                    {LOCATION_KIND[k].label}
+                                                    {LOCATION_TYPE[k].label}
                                                 </Typography>
                                             </Stack>
                                         ))}
                                         <Stack direction="row" spacing={1} alignItems="center" minWidth={0}>
-                                            <KindBadge point={{kind: 'daily_check', alert: true}} size={20} />
+                                            <TypeBadge point={{type: 'daily_check', alert: true}} size={20} />
                                             <Typography variant="caption" noWrap>
                                                 Defect found
                                             </Typography>
                                         </Stack>
                                     </Box>
 
-                                    {showPlaces && placeKinds.length > 0 && (
+                                    {showPlaces && placeTypes.length > 0 && (
                                         <>
                                             <Divider sx={{my: 1.25}} />
                                             <Typography
@@ -818,7 +818,7 @@ const MapPage: React.FC = () => {
                                                     rowGap: 0.75,
                                                 }}
                                             >
-                                                {placeKinds.map((k) => (
+                                                {placeTypes.map((k) => (
                                                     <Stack
                                                         key={k}
                                                         direction="row"
@@ -826,9 +826,9 @@ const MapPage: React.FC = () => {
                                                         alignItems="center"
                                                         minWidth={0}
                                                     >
-                                                        <PlaceBadge kind={k} size={20} />
+                                                        <PlaceBadge type={k} size={20} />
                                                         <Typography variant="caption" noWrap>
-                                                            {PLACE_KIND[k].label}
+                                                            {PLACE_TYPE[k].label}
                                                         </Typography>
                                                     </Stack>
                                                 ))}

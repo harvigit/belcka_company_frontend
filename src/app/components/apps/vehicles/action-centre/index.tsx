@@ -224,10 +224,10 @@ const ActionCentre: React.FC = () => {
     }, [actions, focus, search]);
 
     const openTarget = (a: ActionRow) => {
-        if (a.target.kind === 'defect') setReviewId(a.target.defectId);
-        else if (a.target.kind === 'expenses') router.push('/apps/vehicles/expenses');
-        else if (a.target.kind === 'drivers') router.push('/apps/vehicles/drivers');
-        else if (a.target.kind === 'conflicts') router.push('/apps/vehicles/road-costs?tab=conflicts');
+        if (a.target.type === 'defect') setReviewId(a.target.defectId);
+        else if (a.target.type === 'expenses') router.push('/apps/vehicles/expenses');
+        else if (a.target.type === 'drivers') router.push('/apps/vehicles/drivers');
+        else if (a.target.type === 'conflicts') router.push('/apps/vehicles/road-costs?tab=conflicts');
         else
             router.push(vehicleDetailUrl(a.target.vehicleId, a.target.tab));
     };
@@ -308,11 +308,11 @@ const ActionCentre: React.FC = () => {
             header: 'Actions',
             cell: ({row}) => (
                 <Button size="small" variant="outlined" onClick={() => openTarget(row.original)}>
-                    {row.original.target.kind === 'defect'
+                    {row.original.target.type === 'defect'
                         ? 'Review'
-                        : row.original.target.kind === 'expenses'
+                        : row.original.target.type === 'expenses'
                           ? 'Approve'
-                          : row.original.target.kind === 'drivers'
+                          : row.original.target.type === 'drivers'
                             ? 'Check'
                             : 'Open'}
                 </Button>

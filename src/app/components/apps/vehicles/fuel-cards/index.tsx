@@ -109,7 +109,7 @@ const FuelCardsPage: React.FC = () => {
 
     const loadRecentFuel = useCallback(async () => {
         try {
-            const res = await api.get('vehicles/events/get', {params: {kind: 'fuel', from: monthAgo}});
+            const res = await api.get('vehicles/events/get', {params: {type: 'fuel', from: monthAgo}});
             setRecentFuel(res.data?.info ?? []);
         } catch {
             // the API's message is already shown
@@ -179,7 +179,7 @@ const FuelCardsPage: React.FC = () => {
         () =>
             cards.map((c) => {
                 const fills = recentFuel.filter(
-                    (e) => e.kind === 'fuel' && e.card === c.number && e.date >= monthAgo,
+                    (e) => e.type === 'fuel' && e.card === c.number && e.date >= monthAgo,
                 );
                 return {
                     ...c,
@@ -375,7 +375,7 @@ const FuelCardsPage: React.FC = () => {
         if (!date || !Number.isFinite(amount) || !(litres > 0))
             return {...base, vehicleId: null, status: 'invalid' as const, reason: 'Date, litres or amount missing'};
         const duplicate = allEvents.some(
-            (e) => e.kind === 'fuel' && e.card === card && e.date === date && Math.abs((e.litres ?? 0) - litres) < 0.01,
+            (e) => e.type === 'fuel' && e.card === card && e.date === date && Math.abs((e.litres ?? 0) - litres) < 0.01,
         );
         if (duplicate) return {...base, vehicleId: null, status: 'duplicate' as const};
         const byReg = registration
@@ -403,7 +403,7 @@ const FuelCardsPage: React.FC = () => {
             // rows whose vehicle was chosen by hand get the same odometer check
             ready.map(checkOdometer).map((r) => ({
                 vehicle_id: r.vehicleId as number,
-                kind: 'fuel',
+                type: 'fuel',
                 date: r.date,
                 mileage: r.odometer ?? null,
                 cost: r.amount,

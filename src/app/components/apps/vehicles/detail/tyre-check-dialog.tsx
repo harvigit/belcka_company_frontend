@@ -197,7 +197,7 @@ const TyreCheckDialog: React.FC<{
         try {
             await onSave({
                 vehicle_id: vehicle.id,
-                kind: 'tyre_check',
+                type: 'tyre_check',
                 date: dayjs().format('YYYY-MM-DD'),
                 mileage: odo,
                 cost: null,

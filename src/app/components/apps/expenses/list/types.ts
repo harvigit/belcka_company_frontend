@@ -55,8 +55,8 @@ export type VehicleExpenseInfo = {
     event_id: number;
     vehicle_id: number;
     registration: string;
-    kind: string;
-    kind_label: string;
+    type: string;
+    type_label: string;
     supplier?: string | null;
     reject_reason?: string | null;
     photos: string[];

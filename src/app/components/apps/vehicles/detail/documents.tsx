@@ -8,7 +8,7 @@ import DateInput from '../shared/date-input';
 import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
 import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
-import {DOCUMENT_KINDS, dueState, DUE_CHIP, formatDate, Vehicle, VehicleDocument} from '../lib/types';
+import {DOCUMENT_TYPES, dueState, DUE_CHIP, formatDate, Vehicle, VehicleDocument} from '../lib/types';
 import {NewDocument} from '../lib/requests';
 import {RecordTable, Section} from '../shared/common';
 import {FileLink, PersonInline} from '../shared';
@@ -23,7 +23,7 @@ interface DocumentsTabProps {
     onRemove: (id: number) => Promise<void>;
 }
 
-const empty = {kind: DOCUMENT_KINDS[0] as string, number: '', date: '', expires_on: '', note: '', file_name: ''};
+const empty = {type: DOCUMENT_TYPES[0] as string, number: '', date: '', expires_on: '', note: '', file_name: ''};
 
 const DocumentsTab: React.FC<DocumentsTabProps> = ({vehicle, documents, readOnly, onAdd, onRemove}) => {
     const [open, setOpen] = useState(false);
@@ -33,12 +33,12 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({vehicle, documents, readOnly
     const [saving, setSaving] = useState(false);
     const [toRemove, setToRemove] = useState<VehicleDocument | null>(null);
 
-    const has = (kind: string) => documents.some((d) => d.kind === kind);
+    const has = (type: string) => documents.some((d) => d.type === type);
     const missing = ['V5C registration certificate (logbook)', 'Insurance certificate'].filter((k) => !has(k));
     const rows = [...documents].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at));
 
-    const openAdd = (kind?: string) => {
-        setForm({...empty, kind: kind ?? empty.kind});
+    const openAdd = (type?: string) => {
+        setForm({...empty, type: type ?? empty.type});
         setFile(null);
         setFileError('');
         setOpen(true);
@@ -58,7 +58,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({vehicle, documents, readOnly
         } finally {
             setSaving(false);
         }
-        toast.success(`${form.kind} added.`);
+        toast.success(`${form.type} added.`);
         setOpen(false);
     };
 
@@ -99,7 +99,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({vehicle, documents, readOnly
                                     <IconFileText size={18} />
                                     <Box>
                                         <Typography variant="body2" fontWeight={600}>
-                                            {d.kind}
+                                            {d.type}
                                         </Typography>
                                         <Typography variant="caption" color="textSecondary">
                                             {d.file_url ? (
@@ -165,12 +165,12 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({vehicle, documents, readOnly
                 <FormField label="Document">
                     <CustomTextField
                         select
-                        value={form.kind}
-                        onChange={(e: any) => setForm((f) => ({...f, kind: e.target.value}))}
+                        value={form.type}
+                        onChange={(e: any) => setForm((f) => ({...f, type: e.target.value}))}
                         fullWidth
                         size="small"
                     >
-                        {DOCUMENT_KINDS.map((k) => (
+                        {DOCUMENT_TYPES.map((k) => (
                             <MenuItem key={k} value={k}>
                                 {k}
                             </MenuItem>
@@ -242,7 +242,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({vehicle, documents, readOnly
             <ConfirmDialog
                 open={!!toRemove}
                 title="Remove document"
-                message={toRemove ? `Remove ${toRemove.kind} (${toRemove.file_name})?` : ''}
+                message={toRemove ? `Remove ${toRemove.type} (${toRemove.file_name})?` : ''}
                 onClose={() => setToRemove(null)}
                 onConfirm={async () => {
                     if (!toRemove) return;

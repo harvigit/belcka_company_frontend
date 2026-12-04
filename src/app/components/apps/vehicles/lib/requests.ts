@@ -105,7 +105,7 @@ export const addEvent = async (event: NewEvent) => {
     if (body.wheels) {
         body.wheels = Object.fromEntries(Object.entries(event.wheels ?? {}).map(([w, v]) => [w, {state: v?.state}]));
     }
-    const res = await api.post('vehicles/events/create', {...body, vehicle_id: event.vehicle_id, kind: event.kind});
+    const res = await api.post('vehicles/events/create', {...body, vehicle_id: event.vehicle_id, type: event.type});
     const saved: VehicleEvent = res.data.info;
     if (event.file) await attachFile(saved.id, event.file);
     if (event.photo_files?.length) {
@@ -158,8 +158,8 @@ export const importRows = async (
             : await api.post('vehicles/imports/charges', {
                   source: batch.source,
                   file_name: batch.file_name,
-                  // every row of a file is the same kind (the service's charge kind)
-                  kind: rows[0]?.kind ?? 'road_charge',
+                  // every row of a file is the same type (the service's charge type)
+                  type: rows[0]?.type ?? 'road_charge',
                   rows: rows.map((r) => ({
                       vehicle_id: r.vehicle_id,
                       date: r.date,

@@ -42,7 +42,7 @@ const VehicleExpenseDialog: React.FC<Props> = ({expense, onClose, onApprove, onR
 
     const rows: Array<[string, React.ReactNode]> = [
         ['Vehicle', vehicle.registration],
-        ['Type', vehicle.kind_label],
+        ['Type', vehicle.type_label],
         ['Date', expense.receiptDate],
         ['Submitted by', expense.submittedBy.name],
         ['Amount', `${expense.currency}${expense.amount.toFixed(2)}`],
@@ -59,7 +59,7 @@ const VehicleExpenseDialog: React.FC<Props> = ({expense, onClose, onApprove, onR
         <Dialog open onClose={onClose} fullWidth maxWidth="sm">
             <DialogTitle>
                 <Stack direction="row" alignItems="center" spacing={1}>
-                    <Typography variant="h6">{vehicle.kind_label}</Typography>
+                    <Typography variant="h6">{vehicle.type_label}</Typography>
                     <Chip size="small" label="Vehicle" color="primary" variant="outlined"/>
                     <ExpenseStatusBadge status={expense.status}/>
                 </Stack>

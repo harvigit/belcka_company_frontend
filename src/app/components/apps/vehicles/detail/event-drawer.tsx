@@ -8,7 +8,7 @@ import CustomTextField from '@/app/components/forms/theme-elements/CustomTextFie
 import DateInput from '../shared/date-input';
 import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
-import {EventKind, EVENT_KINDS, FLEET_RULES, formatMiles, StationPlace, Vehicle, VehicleEvent} from '../lib/types';
+import {EventType, EVENT_TYPES, FLEET_RULES, formatMiles, StationPlace, Vehicle, VehicleEvent} from '../lib/types';
 import {NewEvent} from '../lib/requests';
 import StationField from './station-field';
 
@@ -45,7 +45,7 @@ const blank = (): FormState => ({
 // Fields per record type; invoice-only costs use the Invoices tab form.
 const FIELDS: Partial<
     Record<
-        EventKind,
+        EventType,
         {
             title: string;
             mileage: 'required' | 'optional' | 'none';
@@ -134,7 +134,7 @@ const FIELDS: Partial<
 };
 
 interface EventDrawerProps {
-    kind: EventKind | null;
+    type: EventType | null;
     // the record being changed; empty when adding a new one
     editing?: VehicleEvent | null;
     vehicle: Vehicle;
@@ -195,14 +195,14 @@ const PhotoUpload: React.FC<{value: File[]; onChange: (photos: File[]) => void; 
 
 const decimal = (value: string, max = 7) => new RegExp(`^\\d{0,${max}}(\\.\\d{0,2})?$`).test(value);
 
-const EventDrawer: React.FC<EventDrawerProps> = ({kind: newKind, editing, vehicle, onClose, onSave}) => {
-    const kind = editing?.kind ?? newKind;
+const EventDrawer: React.FC<EventDrawerProps> = ({type: newType, editing, vehicle, onClose, onSave}) => {
+    const type = editing?.type ?? newType;
     const [form, setForm] = useState<FormState>(blank);
     const [showErrors, setShowErrors] = useState(false);
     const [saving, setSaving] = useState(false);
 
     useEffect(() => {
-        if (!kind) return;
+        if (!type) return;
         setShowErrors(false);
         if (!editing) {
             setForm(blank());
@@ -221,12 +221,12 @@ const EventDrawer: React.FC<EventDrawerProps> = ({kind: newKind, editing, vehicl
             lowest_tread: typeof editing.lowest_tread === 'number' ? String(editing.lowest_tread) : '',
             photos: [],
         });
-    }, [kind, editing]);
+    }, [type, editing]);
 
-    const cfg = kind ? FIELDS[kind] : undefined;
-    if (!kind || !cfg) return null;
+    const cfg = type ? FIELDS[type] : undefined;
+    if (!type || !cfg) return null;
     // Fuel follows the "odometer at every fill" setting; other records use their own rule.
-    const mileageRequired = kind === 'fuel' ? FLEET_RULES.odometerEveryFill : cfg.mileage === 'required';
+    const mileageRequired = type === 'fuel' ? FLEET_RULES.odometerEveryFill : cfg.mileage === 'required';
     const set = <K extends keyof FormState>(name: K, value: FormState[K]) =>
         setForm((prev) => ({...prev, [name]: value}));
 
@@ -238,12 +238,12 @@ const EventDrawer: React.FC<EventDrawerProps> = ({kind: newKind, editing, vehicl
     if (mileage === null && mileageRequired && showErrors) errors.mileage = 'Enter the odometer reading.';
     // Any reading is allowed, only not a negative one.
     if (mileage !== null && mileage < 0) errors.mileage = 'The odometer reading cannot be negative.';
-    if (kind === 'fuel' && showErrors) {
+    if (type === 'fuel' && showErrors) {
         if (!(Number(form.litres) > 0)) errors.litres = 'Enter the litres.';
         if (!(Number(form.cost) > 0)) errors.cost = 'Enter the cost.';
     }
     if (cfg.noteRequired && showErrors && !form.note.trim()) errors.note = 'Please describe it.';
-    else if (kind === 'accident' && showErrors && form.note.trim().length < 5) errors.note = 'Describe what happened.';
+    else if (type === 'accident' && showErrors && form.note.trim().length < 5) errors.note = 'Describe what happened.';
     if (form.lowest_tread !== '' && Number(form.lowest_tread) > 12) errors.lowest_tread = 'Enter 0–12 mm.';
     const lowTread = form.lowest_tread !== '' && Number(form.lowest_tread) <= FLEET_RULES.treadLimitMm;
 
@@ -253,9 +253,9 @@ const EventDrawer: React.FC<EventDrawerProps> = ({kind: newKind, editing, vehicl
         // re-check the "after first attempt" rules with showErrors on
         const missing =
             (mileageRequired && mileage === null) ||
-            (kind === 'fuel' && (!(Number(form.litres) > 0) || !(Number(form.cost) > 0))) ||
+            (type === 'fuel' && (!(Number(form.litres) > 0) || !(Number(form.cost) > 0))) ||
             (cfg.noteRequired && !form.note.trim()) ||
-            (kind === 'accident' && form.note.trim().length < 5);
+            (type === 'accident' && form.note.trim().length < 5);
         if (missing || Object.keys(errors).length > 0) {
             toast.error('Please check the highlighted fields.');
             return;
@@ -264,21 +264,21 @@ const EventDrawer: React.FC<EventDrawerProps> = ({kind: newKind, editing, vehicl
         try {
             await onSave({
                 vehicle_id: vehicle.id,
-                kind,
+                type,
                 date: form.date,
                 mileage,
                 cost: cfg.cost && form.cost !== '' ? Number(form.cost) : null,
                 supplier: form.supplier.trim(),
-                station: kind === 'fuel' ? form.station : undefined,
+                station: type === 'fuel' ? form.station : undefined,
                 invoice_no: form.invoice_no.trim(),
                 note: form.note.trim(),
-                litres: kind === 'fuel' ? Number(form.litres) : null,
-                passed: kind === 'mot' ? form.passed === 'yes' : undefined,
+                litres: type === 'fuel' ? Number(form.litres) : null,
+                passed: type === 'mot' ? form.passed === 'yes' : undefined,
                 lowest_tread:
-                    kind === 'tyre_change' && form.lowest_tread !== '' ? Number(form.lowest_tread) : undefined,
+                    type === 'tyre_change' && form.lowest_tread !== '' ? Number(form.lowest_tread) : undefined,
                 photo_files: cfg.photos && form.photos.length ? form.photos.map((file) => ({file})) : undefined,
             });
-            toast.success(`${EVENT_KINDS[kind].label} ${editing ? 'updated' : 'saved'} for ${vehicle.registration}.`);
+            toast.success(`${EVENT_TYPES[type].label} ${editing ? 'updated' : 'saved'} for ${vehicle.registration}.`);
             onClose();
         } catch {
             // API error already shown
@@ -290,7 +290,7 @@ const EventDrawer: React.FC<EventDrawerProps> = ({kind: newKind, editing, vehicl
     return (
         <FormDrawer
             open
-            title={`${editing ? `Edit ${EVENT_KINDS[kind].label.toLowerCase()}` : cfg.title} · ${vehicle.registration}`}
+            title={`${editing ? `Edit ${EVENT_TYPES[type].label.toLowerCase()}` : cfg.title} · ${vehicle.registration}`}
             onClose={onClose}
             onSubmit={submit}
             isSaving={saving}
@@ -335,7 +335,7 @@ const EventDrawer: React.FC<EventDrawerProps> = ({kind: newKind, editing, vehicl
                 )}
             </Stack>
 
-            {kind === 'mot' && (
+            {type === 'mot' && (
                 <FormField label="Result">
                     <CustomTextField
                         select
@@ -349,13 +349,13 @@ const EventDrawer: React.FC<EventDrawerProps> = ({kind: newKind, editing, vehicl
                     </CustomTextField>
                 </FormField>
             )}
-            {kind === 'mot' && form.passed === 'no' && (
+            {type === 'mot' && form.passed === 'no' && (
                 <Alert severity="warning">
                     A failed MOT does not move the MOT date. Book a re-test and record it when it passes.
                 </Alert>
             )}
 
-            {kind === 'tyre_change' && (
+            {type === 'tyre_change' && (
                 <FormField label="Lowest tread (mm)" hint="Optional: the lowest tread after the change">
                     <CustomTextField
                         value={form.lowest_tread}
@@ -373,7 +373,7 @@ const EventDrawer: React.FC<EventDrawerProps> = ({kind: newKind, editing, vehicl
                 </Alert>
             )}
 
-            {kind === 'fuel' && (
+            {type === 'fuel' && (
                 <Stack direction="row" spacing={2}>
                     <Box flex={1}>
                         <FormField label="Litres *">
@@ -407,12 +407,12 @@ const EventDrawer: React.FC<EventDrawerProps> = ({kind: newKind, editing, vehicl
                 </Stack>
             )}
 
-            {(cfg.supplier || (cfg.cost && kind !== 'fuel')) && (
+            {(cfg.supplier || (cfg.cost && type !== 'fuel')) && (
                 <Stack direction="row" spacing={2}>
                     {cfg.supplier && (
                         <Box flex={1}>
                             <FormField label={cfg.supplier}>
-                                {kind === 'fuel' ? (
+                                {type === 'fuel' ? (
                                     <StationField
                                         name={form.supplier}
                                         place={form.station}
@@ -434,7 +434,7 @@ const EventDrawer: React.FC<EventDrawerProps> = ({kind: newKind, editing, vehicl
                             </FormField>
                         </Box>
                     )}
-                    {cfg.cost && kind !== 'fuel' && (
+                    {cfg.cost && type !== 'fuel' && (
                         <Box flex={1}>
                             <FormField label="Cost incl. VAT (£)">
                                 <CustomTextField

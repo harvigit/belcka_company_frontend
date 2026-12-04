@@ -168,7 +168,7 @@ export interface Reimbursement {
     fixed_amount: number;
 }
 
-export type EventKind =
+export type EventType =
     | 'service'
     | 'mot'
     | 'tyre_check'
@@ -196,7 +196,7 @@ export interface VehicleEvent {
     vehicle_id: number;
     // the vehicle's registration (archived too), sent with the row
     registration?: string;
-    kind: EventKind;
+    type: EventType;
     date: string;
     mileage: number | null;
     cost: number | null;
@@ -273,15 +273,15 @@ export const cardState = (c: FuelCard): {label: string; color: 'success' | 'warn
           : {label: 'Active', color: 'success'};
 };
 
-export type ConnectionKind = 'file' | 'live' | 'server';
+export type ConnectionType = 'file' | 'live' | 'server';
 
 export interface Connection {
     id: string;
     name: string;
     brings: string;
-    kind: ConnectionKind;
+    type: ConnectionType;
     target: 'fuel' | 'charges' | 'none';
-    charge_kind?: EventKind;
+    charge_type?: EventType;
     connected: boolean;
     account: string;
     connected_by: string;
@@ -289,7 +289,7 @@ export interface Connection {
     connected_at: string;
 }
 
-export const CONNECTION_KIND: Record<ConnectionKind, string> = {
+export const CONNECTION_TYPE: Record<ConnectionType, string> = {
     file: 'File import',
     live: 'Live data',
     server: 'Needs a server',
@@ -325,8 +325,8 @@ export interface DriverLocation {
     lat: number;
     lng: number;
     place: string;
-    kind: LocationKind;
-    // shown under the kind, e.g. "Defect found", "Parking"
+    type: LocationType;
+    // shown under the type, e.g. "Defect found", "Parking"
     action: string;
     // daily check with a defect: the marker turns red
     alert?: boolean;
@@ -334,10 +334,10 @@ export interface DriverLocation {
     defect_id?: number;
 }
 
-export type PlaceKind =
+export type PlaceType =
     'office' | 'depot' | 'site' | 'fuel' | 'garage' | 'parking' | 'hospital' | 'photo' | 'accident' | 'other';
 
-export const PLACE_KIND: Record<PlaceKind, {label: string; color: string; hint: string}> = {
+export const PLACE_TYPE: Record<PlaceType, {label: string; color: string; hint: string}> = {
     office: {label: 'Office', color: '#1e4db7', hint: 'Head office or a branch'},
     depot: {label: 'Depot / yard', color: '#455a64', hint: 'Where vehicles are kept'},
     site: {label: 'Site', color: '#f57c00', hint: 'A work site or project'},
@@ -353,7 +353,7 @@ export const PLACE_KIND: Record<PlaceKind, {label: string; color: string; hint: 
 export interface FleetPlace {
     id: number;
     name: string;
-    kind: PlaceKind;
+    type: PlaceType;
     address: string;
     lat: number;
     lng: number;
@@ -363,10 +363,10 @@ export interface FleetPlace {
     created_at: string;
 }
 
-export type LocationKind =
+export type LocationType =
     'daily_check' | 'fuel' | 'mileage' | 'tyre_check' | 'photo_check' | 'accident' | 'expense' | 'mileage_claim';
 
-export const LOCATION_KIND: Record<LocationKind, {label: string; color: string}> = {
+export const LOCATION_TYPE: Record<LocationType, {label: string; color: string}> = {
     daily_check: {label: 'Daily check', color: '#2e7d32'},
     fuel: {label: 'Fuel', color: '#ef6c00'},
     mileage: {label: 'Mileage', color: '#1565c0'},
@@ -476,7 +476,7 @@ export interface FuelUse {
 
 // Measured fill to fill (odometer fills only); pending/rejected excluded
 export function fuelUse(events: VehicleEvent[], from = ''): FuelUse {
-    const fills = events.filter((e) => e.kind === 'fuel' && (!e.status || e.status === 'approved'));
+    const fills = events.filter((e) => e.type === 'fuel' && (!e.status || e.status === 'approved'));
     const inPeriod = fills.filter((e) => e.date >= from);
     const withOdo = fills.filter((e) => e.mileage && e.litres).sort((a, b) => (a.mileage ?? 0) - (b.mileage ?? 0));
     let miles = 0;
@@ -621,8 +621,8 @@ export const defectItem = (d: Defect, checklists: DailyChecklist[]) =>
 
 export const checklistSafe = (c: DailyChecklist) => c.items.every((i) => i.ok);
 
-export const EVENT_KINDS: Record<
-    EventKind,
+export const EVENT_TYPES: Record<
+    EventType,
     {
         label: string;
         color: 'primary' | 'success' | 'warning' | 'error' | 'info' | 'secondary';
@@ -652,7 +652,7 @@ export const EVENT_KINDS: Record<
 export const PHOTO_SHOTS = ['Front', 'Back', 'Left side', 'Right side', 'Interior front', 'Interior rear', 'Odometer'];
 
 // Fuel, MOT, service and tyres have own tabs (they move mileage/due dates)
-export const INVOICE_KINDS: EventKind[] = [
+export const INVOICE_TYPES: EventType[] = [
     'repair',
     'insurance',
     'road_tax',
@@ -735,7 +735,7 @@ export interface VehicleOnboarding {
     steps: {id: number; title: string; done_at: string | null; done_by: string | null; done_by_image?: string | null}[];
 }
 
-export const DOCUMENT_KINDS = [
+export const DOCUMENT_TYPES = [
     'V5C registration certificate (logbook)',
     'Insurance certificate',
     'MOT certificate',
@@ -746,7 +746,7 @@ export const DOCUMENT_KINDS = [
 export interface VehicleDocument {
     id: number;
     vehicle_id: number;
-    kind: string;
+    type: string;
     number: string;
     date: string;
     expires_on: string;

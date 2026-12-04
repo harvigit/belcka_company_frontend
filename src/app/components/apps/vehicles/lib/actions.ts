@@ -34,9 +34,9 @@ export interface ActionRow {
     status: string;
     // where "Open" goes
     target:
-        | {kind: 'vehicle'; vehicleId: number; tab: string}
-        | {kind: 'defect'; defectId: number}
-        | {kind: 'expenses'}
-        | {kind: 'drivers'}
-        | {kind: 'conflicts'};
+        | {type: 'vehicle'; vehicleId: number; tab: string}
+        | {type: 'defect'; defectId: number}
+        | {type: 'expenses'}
+        | {type: 'drivers'}
+        | {type: 'conflicts'};
 }

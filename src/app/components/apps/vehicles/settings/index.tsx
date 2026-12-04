@@ -34,7 +34,7 @@ import {
     applyRules,
     applyTypes,
     Connection,
-    CONNECTION_KIND,
+    CONNECTION_TYPE,
     DailyCheckItem,
     DEFAULT_FLEET_RULES,
     DriverOption,
@@ -624,7 +624,7 @@ const SettingsPage: React.FC = () => {
                                                 color={
                                                     c.connected
                                                         ? 'success'
-                                                        : c.kind === 'server'
+                                                        : c.type === 'server'
                                                           ? 'default'
                                                           : 'warning'
                                                 }
@@ -632,7 +632,7 @@ const SettingsPage: React.FC = () => {
                                                 label={
                                                     c.connected
                                                         ? 'Connected'
-                                                        : c.kind === 'server'
+                                                        : c.type === 'server'
                                                           ? 'Needs a server'
                                                           : 'Not connected'
                                                 }
@@ -642,7 +642,7 @@ const SettingsPage: React.FC = () => {
                                             {c.brings}
                                         </Typography>
                                         <Typography variant="caption" color="textSecondary">
-                                            {CONNECTION_KIND[c.kind]}
+                                            {CONNECTION_TYPE[c.type]}
                                             {c.connected && c.account ? ` · ${c.account}` : ''}
                                             {c.connected ? (
                                                 <>
@@ -657,7 +657,7 @@ const SettingsPage: React.FC = () => {
                                             )}
                                         </Typography>
                                         <Box>
-                                            {c.kind === 'server' ? (
+                                            {c.type === 'server' ? (
                                                 <Tooltip title="Needs a secret key kept on the Belcka server. The IT team sets it up.">
                                                     <span>
                                                         <Button size="small" variant="outlined" disabled>
@@ -765,7 +765,7 @@ const SettingsPage: React.FC = () => {
                 open={!!connecting}
                 title={connecting ? `Connect ${connecting.name}` : ''}
                 message={
-                    connecting?.kind === 'file'
+                    connecting?.type === 'file'
                         ? 'You download the statement from the service and import it here. Add the account number so imports can be checked against it.'
                         : 'Turn on this live service.'
                 }
@@ -779,7 +779,7 @@ const SettingsPage: React.FC = () => {
                     setConnecting(null);
                 }}
             >
-                {connecting?.kind === 'file' && (
+                {connecting?.type === 'file' && (
                     <CustomTextField
                         fullWidth
                         label="Account number (optional)"

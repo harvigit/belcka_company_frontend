@@ -33,7 +33,7 @@ import {
     DriverLog,
     DriverOption,
     DUE_CHIP,
-    EventKind,
+    EventType,
     formatDate,
     fuelLabel,
     nextDue,
@@ -142,7 +142,7 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
     const [tab, setTab] = useState<TabValue>(
         TABS.some((t) => t.value === initialTab) ? (initialTab as TabValue) : 'overview',
     );
-    const [addKind, setAddKind] = useState<EventKind | null>(null);
+    const [addType, setAddType] = useState<EventType | null>(null);
     const [assignOpen, setAssignOpen] = useState(false);
     const [archiveOpen, setArchiveOpen] = useState(false);
 
@@ -251,7 +251,7 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
         const form = new FormData();
         form.append('file', file);
         form.append('vehicle_id', String(doc.vehicle_id));
-        form.append('kind', doc.kind);
+        form.append('type', doc.type);
         form.append('number', doc.number ?? '');
         form.append('date', doc.date ?? '');
         form.append('expires_on', doc.expires_on ?? '');
@@ -288,7 +288,7 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
         setAssignOpen(false);
     };
 
-    const tabProps = {vehicle, events, onAdd: setAddKind, readOnly};
+    const tabProps = {vehicle, events, onAdd: setAddType, readOnly};
 
     return (
         <BlankCard sx={{height: FLEET_PAGE_SX.height, display: 'flex', flexDirection: 'column'}}>
@@ -421,8 +421,8 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
                             onAssign={() => setAssignOpen(true)}
                             onEdit={() => editor.openEdit(vehicle)}
                             onUpdate={saveVehicle}
-                            onUpdateMileage={() => setAddKind('mileage')}
-                            onAddAccident={() => setAddKind('accident')}
+                            onUpdateMileage={() => setAddType('mileage')}
+                            onAddAccident={() => setAddType('accident')}
                         />
                     )}
                     {tab === 'maintenance' && <MaintenanceTab {...tabProps} />}
@@ -511,16 +511,16 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
             {editor.drawer}
 
             <TyreCheckDialog
-                open={addKind === 'tyre_check'}
+                open={addType === 'tyre_check'}
                 vehicle={vehicle}
-                onClose={() => setAddKind(null)}
+                onClose={() => setAddType(null)}
                 onSave={saveEvent}
             />
 
             <EventDrawer
-                kind={addKind === 'tyre_check' ? null : addKind}
+                type={addType === 'tyre_check' ? null : addType}
                 vehicle={vehicle}
-                onClose={() => setAddKind(null)}
+                onClose={() => setAddType(null)}
                 onSave={saveEvent}
             />
 

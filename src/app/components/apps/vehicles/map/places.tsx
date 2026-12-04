@@ -26,9 +26,9 @@ import {
 import toast from 'react-hot-toast';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
 import FormField from '../../inventory-new/shared/FormField';
-import {FleetPlace, PLACE_KIND, PlaceKind} from '../lib/types';
+import {FleetPlace, PLACE_TYPE, PlaceType} from '../lib/types';
 
-export const PLACE_ICON: Record<PlaceKind, React.ElementType> = {
+export const PLACE_ICON: Record<PlaceType, React.ElementType> = {
     office: IconBuilding,
     depot: IconBuildingWarehouse,
     site: IconHelmet,
@@ -42,15 +42,15 @@ export const PLACE_ICON: Record<PlaceKind, React.ElementType> = {
 };
 
 /** Square badge, so places differ from the round driver pins. */
-export const PlaceBadge: React.FC<{kind: PlaceKind; size?: number}> = ({kind, size = 28}) => {
-    const Icon = PLACE_ICON[kind];
+export const PlaceBadge: React.FC<{type: PlaceType; size?: number}> = ({type, size = 28}) => {
+    const Icon = PLACE_ICON[type];
     return (
         <Box
             sx={{
                 width: size,
                 height: size,
                 borderRadius: `${Math.round(size * 0.28)}px`,
-                backgroundColor: PLACE_KIND[kind].color,
+                backgroundColor: PLACE_TYPE[type].color,
                 color: '#fff',
                 display: 'flex',
                 alignItems: 'center',
@@ -78,10 +78,10 @@ export const PlacePin: React.FC<{place: FleetPlace; active: boolean; onClick: ()
     >
         <ButtonBase
             onClick={onClick}
-            title={`${PLACE_KIND[place.kind].label} · ${place.name}`}
+            title={`${PLACE_TYPE[place.type].label} · ${place.name}`}
             sx={{borderRadius: '9px', border: '2px solid #fff', boxShadow: active ? 4 : 2}}
         >
-            <PlaceBadge kind={place.kind} size={30} />
+            <PlaceBadge type={place.type} size={30} />
         </ButtonBase>
         <Box
             sx={{
@@ -93,7 +93,7 @@ export const PlacePin: React.FC<{place: FleetPlace; active: boolean; onClick: ()
                 height: 0,
                 borderLeft: '5px solid transparent',
                 borderRight: '5px solid transparent',
-                borderTop: `7px solid ${PLACE_KIND[place.kind].color}`,
+                borderTop: `7px solid ${PLACE_TYPE[place.type].color}`,
             }}
         />
     </Box>
@@ -107,7 +107,7 @@ export const PlaceDialog: React.FC<{
     onSave: (place: Omit<FleetPlace, 'id' | 'created_by' | 'created_at'>) => Promise<void>;
 }> = ({draft, onClose, onSave}) => {
     const [name, setName] = useState('');
-    const [kind, setKind] = useState<PlaceKind>('office');
+    const [type, setType] = useState<PlaceType>('office');
     const [address, setAddress] = useState('');
     const [note, setNote] = useState('');
     const [tried, setTried] = useState(false);
@@ -115,7 +115,7 @@ export const PlaceDialog: React.FC<{
     useEffect(() => {
         if (!draft) return;
         setName('');
-        setKind('office');
+        setType('office');
         setAddress(draft.address);
         setNote('');
         setTried(false);
@@ -131,7 +131,7 @@ export const PlaceDialog: React.FC<{
         }
         await onSave({
             name: name.trim(),
-            kind,
+            type,
             address: address.trim(),
             lat: draft.lat,
             lng: draft.lng,
@@ -148,13 +148,13 @@ export const PlaceDialog: React.FC<{
                 <Stack spacing={2}>
                     <FormField label="Icon">
                         <Box sx={{display: 'grid', gridTemplateColumns: {xs: '1fr 1fr', sm: 'repeat(5, 1fr)'}, gap: 1}}>
-                            {(Object.keys(PLACE_KIND) as PlaceKind[]).map((k) => {
-                                const active = kind === k;
+                            {(Object.keys(PLACE_TYPE) as PlaceType[]).map((k) => {
+                                const active = type === k;
                                 return (
                                     <ButtonBase
                                         key={k}
-                                        onClick={() => setKind(k)}
-                                        title={PLACE_KIND[k].hint}
+                                        onClick={() => setType(k)}
+                                        title={PLACE_TYPE[k].hint}
                                         aria-pressed={active}
                                         sx={{
                                             flexDirection: 'column',
@@ -162,18 +162,18 @@ export const PlaceDialog: React.FC<{
                                             p: 1,
                                             borderRadius: 2,
                                             border: '2px solid',
-                                            borderColor: active ? PLACE_KIND[k].color : 'divider',
+                                            borderColor: active ? PLACE_TYPE[k].color : 'divider',
                                             backgroundColor: active ? 'action.selected' : 'transparent',
                                         }}
                                     >
-                                        <PlaceBadge kind={k} size={30} />
+                                        <PlaceBadge type={k} size={30} />
                                         <Typography
                                             variant="caption"
                                             fontWeight={active ? 700 : 500}
                                             textAlign="center"
                                             lineHeight={1.2}
                                         >
-                                            {PLACE_KIND[k].label}
+                                            {PLACE_TYPE[k].label}
                                         </Typography>
                                     </ButtonBase>
                                 );
@@ -185,7 +185,7 @@ export const PlaceDialog: React.FC<{
                             autoFocus
                             fullWidth
                             value={name}
-                            placeholder={`e.g. ${kind === 'hospital' ? 'North Middlesex Hospital (A&E)' : kind === 'fuel' ? 'Shell Holloway Road' : 'Head office'}`}
+                            placeholder={`e.g. ${type === 'hospital' ? 'North Middlesex Hospital (A&E)' : type === 'fuel' ? 'Shell Holloway Road' : 'Head office'}`}
                             onChange={(e: any) => setName(e.target.value.slice(0, 80))}
                             error={tried && !name.trim()}
                             helperText={tried && !name.trim() ? 'Enter a name.' : undefined}

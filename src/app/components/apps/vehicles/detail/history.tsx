@@ -25,9 +25,9 @@ import {
     ACTIVITY_AREA,
     DriverLog,
     dueItems,
-    EVENT_KINDS,
+    EVENT_TYPES,
     eventImages,
-    EventKind,
+    EventType,
     FLEET_RULES,
     formatDate,
     formatMiles,
@@ -49,7 +49,7 @@ import {WheelLayout} from './tyre-check-dialog';
 interface TabProps {
     vehicle: Vehicle;
     events: VehicleEvent[];
-    onAdd: (kind: EventKind) => void;
+    onAdd: (type: EventType) => void;
     readOnly: boolean;
 }
 
@@ -92,7 +92,7 @@ const noteCol = (header = 'Note'): Column<VehicleEvent> => ({
 export const MaintenanceTab: React.FC<TabProps> = (props) => {
     const {vehicle, events, onAdd, readOnly} = props;
     // Repairs are on the Invoices tab; accidents on the Overview tab.
-    const rows = events.filter((e) => ['mot', 'service', 'other_cost'].includes(e.kind)).sort(newestFirst);
+    const rows = events.filter((e) => ['mot', 'service', 'other_cost'].includes(e.type)).sort(newestFirst);
     const due = dueItems(vehicle).filter((d) => d.label !== 'Tyre check');
     return (
         <Box display="flex" flexDirection="column" flex={1} minHeight={0} gap={3}>
@@ -139,11 +139,11 @@ export const MaintenanceTab: React.FC<TabProps> = (props) => {
                                 <Chip
                                     size="small"
                                     variant="outlined"
-                                    color={EVENT_KINDS[e.kind].color}
+                                    color={EVENT_TYPES[e.type].color}
                                     label={
-                                        e.kind === 'mot'
+                                        e.type === 'mot'
                                             ? `MOT · ${e.passed ? 'Pass' : 'Fail'}`
-                                            : EVENT_KINDS[e.kind].label
+                                            : EVENT_TYPES[e.type].label
                                     }
                                 />
                             ),
@@ -162,12 +162,12 @@ export const MaintenanceTab: React.FC<TabProps> = (props) => {
 
 export const TyresTab: React.FC<TabProps> = (props) => {
     const {vehicle, events, onAdd, readOnly} = props;
-    const rows = events.filter((e) => e.kind === 'tyre_check' || e.kind === 'tyre_change').sort(newestFirst);
+    const rows = events.filter((e) => e.type === 'tyre_check' || e.type === 'tyre_change').sort(newestFirst);
     const next = dueItems(vehicle).find((d) => d.label === 'Tyre check') ?? null;
     const last = rows.find((e) => lowestTread(e) !== null);
     const lowest = last ? lowestTread(last) : null;
     // latest check with all four tyres, shown around the car
-    const lastCheck = rows.find((e) => e.kind === 'tyre_check' && e.tread && Object.keys(e.tread).length);
+    const lastCheck = rows.find((e) => e.type === 'tyre_check' && e.tread && Object.keys(e.tread).length);
     return (
         <Box display="flex" flexDirection="column" flex={1} minHeight={0} gap={3}>
             <Grid container spacing={2}>
@@ -269,7 +269,7 @@ export const TyresTab: React.FC<TabProps> = (props) => {
                     empty="No tyre checks yet. Record the tread of each tyre to track wear."
                     columns={[
                         dateCol,
-                        {header: 'Type', render: (e) => EVENT_KINDS[e.kind].label},
+                        {header: 'Type', render: (e) => EVENT_TYPES[e.type].label},
                         mileageCol,
                         {
                             header: 'Tread mm (FL / FR / RL / RR)',
@@ -344,7 +344,7 @@ export const FuelTab: React.FC<
     const [range, setRange] = useState({min: '', max: ''});
     const [rangeTried, setRangeTried] = useState(false);
 
-    const fills = events.filter((e) => e.kind === 'fuel').sort(newestFirst);
+    const fills = events.filter((e) => e.type === 'fuel').sort(newestFirst);
     const yearStart = dayjs().startOf('year').format('YYYY-MM-DD');
     const thisYear = fuelUse(events, yearStart);
     // Monday of the current week (dayjs weeks start on Sunday)
@@ -736,7 +736,7 @@ export const MileageTab: React.FC<TabProps> = (props) => {
                         {header: 'Previous', render: (e) => formatMiles(e.previous)},
                         {header: 'Odometer', render: (e) => formatMiles(e.mileage)},
                         {header: 'Since previous', render: (e) => (e.diff === null ? '-' : `+${formatMiles(e.diff)}`)},
-                        {header: 'Came with', render: (e) => EVENT_KINDS[e.kind].label},
+                        {header: 'Came with', render: (e) => EVENT_TYPES[e.type].label},
                         byCol,
                     ]}
                 />
@@ -753,7 +753,7 @@ const previousReadings = (events: VehicleEvent[]) => {
     const map = new Map<number, number | null>();
 
     counted.forEach((e, i) => {
-        if (e.kind === 'mileage') map.set(e.id, i > 0 ? (counted[i - 1].mileage ?? null) : null);
+        if (e.type === 'mileage') map.set(e.id, i > 0 ? (counted[i - 1].mileage ?? null) : null);
     });
     return map;
 };
@@ -787,8 +787,8 @@ export const ActivityTab: React.FC<{
                 <Chip
                     size="small"
                     variant="outlined"
-                    color={EVENT_KINDS[e.kind].color}
-                    label={EVENT_KINDS[e.kind].label}
+                    color={EVENT_TYPES[e.type].color}
+                    label={EVENT_TYPES[e.type].label}
                 />
             ),
             detail: [e.supplier, e.note, e.cost ? money(e.cost) : '', e.litres ? `${e.litres} L` : '']

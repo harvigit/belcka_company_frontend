@@ -43,7 +43,7 @@ import {selectColumn} from '../../inventory-new/shared/selectColumn';
 import FleetNav, {FLEET_PAGE_SX} from '../shared/fleet-nav';
 import {DriverName, FileLink, isImageFile, NoCompany, PersonInline, PhotoThumbs, RegPlate} from '../shared';
 import {StatTile} from '../shared/common';
-import {EVENT_KINDS, EXPENSE_STATUS, ExpenseStatus, formatDate, money, VehicleEvent} from '../lib/types';
+import {EVENT_TYPES, EXPENSE_STATUS, ExpenseStatus, formatDate, money, VehicleEvent} from '../lib/types';
 
 type View = ExpenseStatus | 'all';
 
@@ -83,7 +83,7 @@ const fromCompanyExpense = (x: CompanyExpense): Row => {
         expense_id: x.id,
         vehicle_id: 0,
         registration: x.registration ?? undefined,
-        kind: 'other_cost',
+        type: 'other_cost',
         category_id: x.category_id,
         category: x.category_name || 'Expense',
         date: x.date,
@@ -108,10 +108,10 @@ const fromCompanyExpense = (x: CompanyExpense): Row => {
     };
 };
 
-const kindOf = (e: Row) => (e.category ? {label: e.category, color: 'secondary' as const} : EVENT_KINDS[e.kind]);
+const typeOf = (e: Row) => (e.category ? {label: e.category, color: 'secondary' as const} : EVENT_TYPES[e.type]);
 
 const describe = (e: Row) =>
-    e.kind === 'mileage_claim'
+    e.type === 'mileage_claim'
         ? `${e.claim_miles ?? 0} business miles × ${e.claim_rate ?? 0}p${e.note ? ` · ${e.note}` : ''}`
         : [e.supplier, e.note].filter(Boolean).join(' · ') || '-';
 
@@ -198,7 +198,7 @@ const Expenses: React.FC = () => {
     const monthStart = dayjs().startOf('month').format('YYYY-MM-DD');
     const approvedMonth = all.filter((e) => e.status === 'approved' && (e.decided_at ?? e.date) >= monthStart);
     const claimMiles = all
-        .filter((e) => e.kind === 'mileage_claim' && e.status !== 'rejected' && e.date >= monthStart)
+        .filter((e) => e.type === 'mileage_claim' && e.status !== 'rejected' && e.date >= monthStart)
         .reduce((s, e) => s + (e.claim_miles ?? 0), 0);
 
     const rows = useMemo(() => {
@@ -279,12 +279,12 @@ const Expenses: React.FC = () => {
                 ),
         }),
         // company expenses show their category; a driver-app expense shows what it is (Fuel, Repair...)
-        columnHelper.accessor((e) => kindOf(e).label, {
+        columnHelper.accessor((e) => typeOf(e).label, {
             id: 'category',
             header: 'Category',
             cell: ({row}) => (
                 <Typography className="f-14" sx={{pl: 1}}>
-                    {kindOf(row.original).label}
+                    {typeOf(row.original).label}
                 </Typography>
             ),
         }),
@@ -336,7 +336,7 @@ const Expenses: React.FC = () => {
                             {row.original.attachment_count > 1 ? `${row.original.attachment_count} files` : 'Photo'}
                         </Typography>
                     </Stack>
-                ) : row.original.kind === 'mileage_claim' ? (
+                ) : row.original.type === 'mileage_claim' ? (
                     <Typography variant="body2" color="textSecondary" sx={{pl: 1}}>
                         Not needed
                     </Typography>
@@ -577,7 +577,7 @@ const Expenses: React.FC = () => {
                 <Dialog open onClose={() => setOpenId(null)} fullWidth maxWidth="xs">
                     <DialogTitle>
                         <Stack direction="row" spacing={1} alignItems="center">
-                            <span>{kindOf(open).label}</span>
+                            <span>{typeOf(open).label}</span>
                             <RegPlate registration={open.registration ?? '-'} />
                         </Stack>
                     </DialogTitle>
@@ -598,7 +598,7 @@ const Expenses: React.FC = () => {
                                         ),
                                     ],
                                     ['Project', open.project ?? '-'],
-                                    ...(open.kind === 'mileage_claim'
+                                    ...(open.type === 'mileage_claim'
                                         ? [
                                               [
                                                   'Claim',
@@ -649,14 +649,14 @@ const Expenses: React.FC = () => {
                                 <PhotoThumbs photos={open.photos} size={96} />
                             ) : (
                                 <Typography variant="body2" fontWeight={600}>
-                                    {open.kind === 'mileage_claim' ? 'Not needed' : 'Missing'}
+                                    {open.type === 'mileage_claim' ? 'Not needed' : 'Missing'}
                                 </Typography>
                             )}
                         </Stack>
                         {!open.file_name &&
                             !open.photos?.length &&
                             !open.attachment_count &&
-                            open.kind !== 'mileage_claim' &&
+                            open.type !== 'mileage_claim' &&
                             open.status === 'pending' && (
                                 <Alert severity="warning" sx={{mt: 2}}>
                                     No receipt photo. Ask the driver for one before approving.

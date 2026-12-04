@@ -153,7 +153,7 @@ const DriversPage: React.FC = () => {
         Promise.all([loadVehicles, loadDefects, loadDriverData()]).finally(() => setLoading(false));
     }, [companyId, loadEmployees, loadDriverData]);
 
-    // every kind of record inside the chosen period
+    // every type of record inside the chosen period
     useEffect(() => {
         if (!companyId) return;
         api.get('vehicles/events/get', {params: period === 'all' ? {} : {from}})
@@ -225,7 +225,7 @@ const DriversPage: React.FC = () => {
                     .map((e) => e.mileage as number);
                 return sum + (readings.length > 1 ? Math.max(...readings) - Math.min(...readings) : 0);
             }, 0);
-            const fuel = theirs.filter((e) => e.kind === 'fuel');
+            const fuel = theirs.filter((e) => e.type === 'fuel');
             const licence = licences.find((l) => l.driver_id === id);
             return {
                 id,
@@ -248,7 +248,7 @@ const DriversPage: React.FC = () => {
                             d.type === 'accident' &&
                             d.reported_by === name &&
                             (d.incident_date ?? d.reported_at) >= from,
-                    ).length + theirs.filter((e) => e.kind === 'accident').length,
+                    ).length + theirs.filter((e) => e.type === 'accident').length,
             };
         });
     }, [driverLogs, licences, reimbursements, events, defects, vehicles, employees, from]);

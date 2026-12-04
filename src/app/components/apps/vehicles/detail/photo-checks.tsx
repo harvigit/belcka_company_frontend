@@ -19,7 +19,7 @@ const PhotoChecksTab: React.FC<{
     const isPrivate = vehicle.type === 'private';
     const next = dueItems(vehicle).find((d) => d.label === 'Photo check') ?? null;
     const checks = events
-        .filter((e) => e.kind === 'photo_check')
+        .filter((e) => e.type === 'photo_check')
         .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
 
     if (isPrivate) {
