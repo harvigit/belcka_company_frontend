@@ -714,6 +714,8 @@ export default function RequestsPage() {
     const files: EvidenceFile[] = work.files ?? [];
     const canAct = isPendingRequest(work) && work.can_approve !== false;
     const isRejected = getStatusKey(work) === "rejected";
+    // Holiday (leave) requests don't carry evidence, so hide that section.
+    const isLeaveRequest = work.leave_id != null;
 
     return (
       <Box
@@ -971,63 +973,65 @@ export default function RequestsPage() {
             </Stack>
 
             <Stack spacing={2} minWidth={0}>
-              <SectionCard
-                title={`${t("Evidence")} (${files.length})`}
-                action={
-                  files.length > 0 && (
-                    <Button
-                      size="small"
-                      onClick={() => setEvidenceRequest(work)}
-                      sx={{ textTransform: "none" }}
-                    >
-                      {t("View all")}
-                    </Button>
-                  )
-                }
-              >
-                {files.length === 0 ? (
-                  <Typography variant="body2" color="text.secondary">
-                    {t("No evidence attached.")}
-                  </Typography>
-                ) : (
-                  <Box
-                    display="grid"
-                    gridTemplateColumns="repeat(3, minmax(0, 1fr))"
-                    gap={1}
-                  >
-                    {files.slice(0, 6).map((file) => (
-                      <ButtonBase
-                        key={file.id}
+              {!isLeaveRequest && (
+                <SectionCard
+                  title={`${t("Evidence")} (${files.length})`}
+                  action={
+                    files.length > 0 && (
+                      <Button
+                        size="small"
                         onClick={() => setEvidenceRequest(work)}
-                        sx={{
-                          aspectRatio: "4 / 3",
-                          borderRadius: "10px",
-                          overflow: "hidden",
-                          border: "1px solid #eaeaea",
-                          bgcolor: "grey.100",
-                          color: "text.secondary",
-                        }}
+                        sx={{ textTransform: "none" }}
                       >
-                        {isImageFile(file) ? (
-                          <Box
-                            component="img"
-                            src={file.thumb_url || file.image_url}
-                            alt=""
-                            loading="lazy"
-                            sx={{
-                              width: "100%",
-                              height: "100%",
-                              objectFit: "cover",
-                            }}
-                          />
-                        ) : (
-                          <IconFileText size={28} stroke={1.5} />
-                        )}
-                      </ButtonBase>
-                    ))}
-                  </Box>
-                )}
-              </SectionCard>
+                        {t("View all")}
+                      </Button>
+                    )
+                  }
+                >
+                  {files.length === 0 ? (
+                    <Typography variant="body2" color="text.secondary">
+                      {t("No evidence attached.")}
+                    </Typography>
+                  ) : (
+                    <Box
+                      display="grid"
+                      gridTemplateColumns="repeat(3, minmax(0, 1fr))"
+                      gap={1}
+                    >
+                      {files.slice(0, 6).map((file) => (
+                        <ButtonBase
+                          key={file.id}
+                          onClick={() => setEvidenceRequest(work)}
+                          sx={{
+                            aspectRatio: "4 / 3",
+                            borderRadius: "10px",
+                            overflow: "hidden",
+                            border: "1px solid #eaeaea",
+                            bgcolor: "grey.100",
+                            color: "text.secondary",
+                          }}
+                        >
+                          {isImageFile(file) ? (
+                            <Box
+                              component="img"
+                              src={file.thumb_url || file.image_url}
+                              alt=""
+                              loading="lazy"
+                              sx={{
+                                width: "100%",
+                                height: "100%",
+                                objectFit: "cover",
+                              }}
+                            />
+                          ) : (
+                            <IconFileText size={28} stroke={1.5} />
+                          )}
+                        </ButtonBase>
+                      ))}
+                    </Box>
+                  )}
+                </SectionCard>
+              )}
 
               {/* AI Verification: design only for now, no logic behind it yet. */}
               <SectionCard
