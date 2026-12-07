@@ -11,6 +11,7 @@ import FormField from '../../inventory-new/shared/FormField';
 import {EventType, EVENT_TYPES, FLEET_RULES, formatMiles, StationPlace, Vehicle, VehicleEvent} from '../lib/types';
 import {NewEvent} from '../lib/requests';
 import StationField from './station-field';
+import {SELECT_MENU_PROPS} from '../shared';
 
 interface FormState {
     date: string;
@@ -339,6 +340,7 @@ const EventDrawer: React.FC<EventDrawerProps> = ({type: newType, editing, vehicl
                 <FormField label="Result">
                     <CustomTextField
                         select
+                        slotProps={{select: {MenuProps: SELECT_MENU_PROPS}}}
                         value={form.passed}
                         onChange={(e: any) => set('passed', e.target.value)}
                         fullWidth

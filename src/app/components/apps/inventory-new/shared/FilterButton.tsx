@@ -10,6 +10,7 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
+  InputAdornment,
   MenuItem,
   Stack,
   TextField,
@@ -41,7 +42,15 @@ interface FilterButtonProps {
   onApply: (values: FilterValues) => void;
 }
 
-const ALL = "All";
+// Shown in an empty field, e.g. "Select vehicle".
+const placeholderOf = (field: FilterField) => `Select ${field.label.toLowerCase()}`;
+
+// Open the list under the field with its own scroll, instead of MUI's default of covering the field and the dialog.
+export const SELECT_MENU_PROPS = {
+  anchorOrigin: { vertical: "bottom", horizontal: "left" },
+  transformOrigin: { vertical: "top", horizontal: "left" },
+  slotProps: { paper: { sx: { maxHeight: 320, mt: 0.5 } } },
+} as const;
 
 // Filter icon button, clear button and "Filters" dialog, same as the Stock list.
 const FilterButton: React.FC<FilterButtonProps> = ({
@@ -124,6 +133,7 @@ const FilterButton: React.FC<FilterButtonProps> = ({
                   getOptionKey={(o) => String(o.value)}
                   isOptionEqualToValue={(o, v) => String(o.value) === String(v.value)}
                   value={field.options.find((o) => String(o.value) === tempFilters[field.key]) ?? null}
+                  slotProps={{ listbox: { sx: { maxHeight: 320 } } }}
                   onChange={(_, o) => setTempFilters({ ...tempFilters, [field.key]: o ? String(o.value) : "" })}
                   renderOption={(props, o) => {
                     const { key, ...rest } = props as React.HTMLAttributes<HTMLLIElement> & { key: string };
@@ -148,8 +158,13 @@ const FilterButton: React.FC<FilterButtonProps> = ({
                       <TextField
                         {...params}
                         label={field.label}
-                        placeholder={ALL}
+                        placeholder={placeholderOf(field)}
                         fullWidth
+                        sx={{
+                          // line the text and placeholder up with the plain selects
+                          "& .MuiAutocomplete-inputRoot .MuiAutocomplete-input": { pl: "9px" },
+                          "& input::placeholder": { color: "text.secondary", opacity: 0.8 },
+                        }}
                         InputLabelProps={{ ...params.InputLabelProps, shrink: true }}
                         InputProps={{
                             ...params.InputProps,
@@ -172,17 +187,40 @@ const FilterButton: React.FC<FilterButtonProps> = ({
                 key={field.key}
                 select
                 label={field.label}
-                value={tempFilters[field.key] || ALL}
+                value={tempFilters[field.key] || ""}
                 onChange={(e) =>
-                  setTempFilters({
-                    ...tempFilters,
-                    [field.key]:
-                      e.target.value === ALL ? "" : String(e.target.value),
-                  })
+                  setTempFilters({ ...tempFilters, [field.key]: String(e.target.value) })
                 }
                 fullWidth
+                slotProps={{
+                  inputLabel: { shrink: true },
+                  select: {
+                    displayEmpty: true,
+                    MenuProps: SELECT_MENU_PROPS,
+                    renderValue: (v) =>
+                      v ? (
+                        field.options.find((o) => String(o.value) === v)?.label ?? String(v)
+                      ) : (
+                        <Typography component="span" color="text.secondary" sx={{ opacity: 0.8 }}>
+                          {placeholderOf(field)}
+                        </Typography>
+                      ),
+                  },
+                  input: {
+                    endAdornment: tempFilters[field.key] ? (
+                      <InputAdornment position="end" sx={{ mr: 2.5 }}>
+                        <IconButton
+                          size="small"
+                          aria-label={`Clear ${field.label}`}
+                          onClick={() => setTempFilters({ ...tempFilters, [field.key]: "" })}
+                        >
+                          <IconX size={16} />
+                        </IconButton>
+                      </InputAdornment>
+                    ) : undefined,
+                  },
+                }}
               >
-                <MenuItem value={ALL}>All</MenuItem>
                 {field.options.map((option) => (
                   <MenuItem key={option.value} value={String(option.value)}>
                     {option.label}

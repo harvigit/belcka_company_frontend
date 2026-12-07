@@ -208,11 +208,17 @@ const ActivityPage: React.FC = () => {
                                     label: ACTIVITY_AREA[k],
                                 })),
                             },
-                            {key: 'by', label: 'Person', options: people.map((p) => ({value: p, label: p}))},
+                            {
+                                key: 'by',
+                                label: 'Person',
+                                options: people.map((p) => ({value: p, label: p})),
+                                searchable: true,
+                            },
                             {
                                 key: 'vehicle',
                                 label: 'Vehicle',
                                 options: vehicleOptions,
+                                searchable: true,
                             },
                         ]}
                     />
