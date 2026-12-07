@@ -43,7 +43,7 @@ import FleetNav, {FLEET_PAGE_SX} from '../shared/fleet-nav';
 import ImportDialog, {PreviewRow} from '../shared/import-dialog';
 import {normaliseReg, parseAmount, parseDate, pick} from '../lib/csv';
 import {RecordTable, StatTile} from '../shared/common';
-import {DriverName, DriverPicker, NoCompany, PersonInline, RegPlate} from '../shared';
+import {DriverName, DriverPicker, NoCompany, PersonInline, RegPlate, SELECT_MENU_PROPS} from '../shared';
 import api from '@/utils/axios';
 import {
     applyRules,
@@ -786,6 +786,7 @@ const CardDrawer: React.FC<{
             <FormField label="Group">
                 <CustomTextField
                     select
+                    slotProps={{select: {MenuProps: SELECT_MENU_PROPS}}}
                     size="small"
                     fullWidth
                     value={form.group}

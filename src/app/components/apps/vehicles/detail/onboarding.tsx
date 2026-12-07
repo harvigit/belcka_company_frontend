@@ -17,7 +17,7 @@ import {IconUserPlus} from '@tabler/icons-react';
 import toast from 'react-hot-toast';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
 import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
-import {DriverName, PersonInline} from '../shared';
+import {DriverName, PersonInline, SELECT_MENU_PROPS} from '../shared';
 import {defaultTemplateFor, formatDate, OnboardingTemplate, Vehicle, VehicleOnboarding} from '../lib/types';
 import {Section} from '../shared/common';
 
@@ -90,6 +90,7 @@ const OnboardingTab: React.FC<OnboardingTabProps> = ({
                     !readOnly && (
                         <CustomTextField
                             select
+                            slotProps={{select: {MenuProps: SELECT_MENU_PROPS}}}
                             size="small"
                             label="Type"
                             value={current?.template_id ?? ''}

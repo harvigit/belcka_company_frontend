@@ -516,7 +516,7 @@ const Expenses: React.FC = () => {
                             setFilters({vehicle: v.vehicle ?? '', category: v.category ?? ''})
                         }
                         fields={[
-                            {key: 'vehicle', label: 'Vehicle', options: vehicleOptions},
+                            {key: 'vehicle', label: 'Vehicle', options: vehicleOptions, searchable: true},
                             {key: 'category', label: 'Category', options: categoryOptions},
                         ]}
                     />

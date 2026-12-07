@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
 import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
-import {PersonInline, PhotoThumbs, RegPlate} from '.';
+import {PersonInline, PhotoThumbs, RegPlate, SELECT_MENU_PROPS} from '.';
 import {
     DailyChecklist,
     Defect,
@@ -217,6 +217,7 @@ export const DefectReviewDrawer: React.FC<ReviewProps> = ({
                 >
                     <CustomTextField
                         select
+                        slotProps={{select: {MenuProps: SELECT_MENU_PROPS}}}
                         size="small"
                         fullWidth
                         value={severity}
@@ -234,6 +235,7 @@ export const DefectReviewDrawer: React.FC<ReviewProps> = ({
             <FormField label="Status">
                 <CustomTextField
                     select
+                    slotProps={{select: {MenuProps: SELECT_MENU_PROPS}}}
                     size="small"
                     fullWidth
                     value={status}

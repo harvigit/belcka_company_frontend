@@ -14,7 +14,7 @@ import {
     VehicleForm,
     VehicleFormErrors,
 } from '../lib/types';
-import {DriverPicker} from '.';
+import {DriverPicker, SELECT_MENU_PROPS, SelectPlaceholder} from '.';
 import DateInput from './date-input';
 
 interface VehicleDrawerProps {
@@ -138,7 +138,19 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
                             type: t?.is_private ? 'private' : 'company',
                         }));
                     }}
-                    slotProps={{select: {displayEmpty: true}}}
+                    slotProps={{
+                        select: {
+                            displayEmpty: true,
+                            MenuProps: SELECT_MENU_PROPS,
+                            // empty shows the placeholder; "No type" stays in the list to clear it
+                            renderValue: (v: any) =>
+                                v === '' ? (
+                                    <SelectPlaceholder text="Select type" />
+                                ) : (
+                                    FLEET_TYPES.find((t) => t.id === Number(v))?.name
+                                ),
+                        },
+                    }}
                 >
                     <MenuItem value="">
                         <Typography color="textSecondary">No type</Typography>
@@ -156,6 +168,7 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
                     <FormField label="Fuel">
                         <CustomTextField
                             select
+                            slotProps={{select: {MenuProps: SELECT_MENU_PROPS}}}
                             value={formData.fuel_type}
                             onChange={(e: any) => set('fuel_type', e.target.value)}
                             fullWidth
@@ -190,6 +203,7 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
                     <FormField label="Status" hint={statusHint}>
                         <CustomTextField
                             select
+                            slotProps={{select: {MenuProps: SELECT_MENU_PROPS}}}
                             value={formData.status}
                             onChange={(e: any) => {
                                 set('status', e.target.value);

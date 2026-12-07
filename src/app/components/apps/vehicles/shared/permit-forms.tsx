@@ -10,6 +10,7 @@ import FormField from '../../inventory-new/shared/FormField';
 import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
 import {ParkingPermit, Vehicle} from '../lib/types';
 import {NewPermit} from '../lib/requests';
+import {placeholderItem, SELECT_MENU_PROPS} from '.';
 
 const blank = (vehicleId: number | null) => ({
     vehicle_id: vehicleId ? String(vehicleId) : '',
@@ -104,11 +105,9 @@ export const PermitDrawer: React.FC<{
                         onChange={(e: any) => setForm((f) => ({...f, vehicle_id: e.target.value}))}
                         error={!!errors.vehicle}
                         helperText={errors.vehicle}
-                        slotProps={{select: {displayEmpty: true}}}
+                        slotProps={{select: {displayEmpty: true, MenuProps: SELECT_MENU_PROPS}}}
                     >
-                        <MenuItem value="" disabled>
-                            Choose a vehicle
-                        </MenuItem>
+                        {placeholderItem('Select vehicle')}
                         {vehicles.map((v) => (
                             <MenuItem key={v.id} value={String(v.id)}>
                                 {v.registration} · {v.make_model}

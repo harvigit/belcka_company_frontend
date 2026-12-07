@@ -23,7 +23,7 @@ import CustomTextField from '@/app/components/forms/theme-elements/CustomTextFie
 import FormField from '../../inventory-new/shared/FormField';
 import {parseCsv} from '../lib/csv';
 import {RecordTable} from './common';
-import {RegPlate} from '.';
+import {RegPlate, SELECT_MENU_PROPS} from '.';
 import {Connection, formatDate, money, Vehicle} from '../lib/types';
 
 export type PreviewStatus = 'ready' | 'unknown' | 'unlinked_card' | 'duplicate' | 'invalid';
@@ -170,6 +170,7 @@ const ImportDialog: React.FC<ImportDialogProps> = ({
                                 <FormField label="From">
                                     <CustomTextField
                                         select
+                                        slotProps={{select: {MenuProps: SELECT_MENU_PROPS}}}
                                         size="small"
                                         fullWidth
                                         value={sourceId}
@@ -302,7 +303,7 @@ const ImportDialog: React.FC<ImportDialogProps> = ({
                                                         )
                                                     }
                                                     sx={{minWidth: 170}}
-                                                    slotProps={{select: {displayEmpty: true}}}
+                                                    slotProps={{select: {displayEmpty: true, MenuProps: SELECT_MENU_PROPS}}}
                                                 >
                                                     <MenuItem value="">Skip (add to conflicts)</MenuItem>
                                                     {vehicles.map((v) => (
