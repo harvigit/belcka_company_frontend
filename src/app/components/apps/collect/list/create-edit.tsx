@@ -14,10 +14,21 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Paper,
+  Chip,
+  InputAdornment,
+  LinearProgress,
+  CircularProgress,
 } from "@mui/material";
 import { Grid } from "@mui/system";
-import { IconPlus, IconTrash, IconX } from "@tabler/icons-react";
+import {
+  IconCloudUpload,
+  IconFileTypePdf,
+  IconPlus,
+  IconReceipt,
+  IconSparkles,
+  IconTrash,
+  IconX,
+} from "@tabler/icons-react";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { useDropzone } from "react-dropzone";
 import api from "@/utils/axios";
@@ -218,7 +229,7 @@ const mapCollectItem = (row: any) => ({
     lineTotal(row.qty, row.unit_price ?? row.price),
 });
 
-const TILE_SIZE = 96;
+const TILE_SIZE = 88;
 
 const AttachmentTile: React.FC<{
   src: string;
@@ -238,20 +249,32 @@ const AttachmentTile: React.FC<{
       borderRadius: 2,
       overflow: "hidden",
       border: "1px solid",
-      borderColor: isNew ? "primary.light" : "divider",
+      borderColor: isNew ? "primary.main" : "divider",
       cursor: "pointer",
-      bgcolor: "#f5f5f5",
+      bgcolor: "grey.100",
+      transition: "box-shadow .15s",
+      "&:hover": { boxShadow: 3 },
+      "&:hover .tile-remove": { opacity: 1 },
     }}
   >
     {isPdf ? (
       <Box
         display="flex"
+        flexDirection="column"
         alignItems="center"
         justifyContent="center"
         height="100%"
+        px={1}
+        gap={0.5}
       >
-        <Typography variant="body2" fontWeight={600} color="textSecondary">
-          PDF
+        <IconFileTypePdf size={30} color="#e53935" />
+        <Typography
+          variant="caption"
+          color="textSecondary"
+          noWrap
+          sx={{ maxWidth: "100%" }}
+        >
+          {label}
         </Typography>
       </Box>
     ) : (
@@ -263,17 +286,38 @@ const AttachmentTile: React.FC<{
         style={{ objectFit: "cover" }}
       />
     )}
+    {isNew && (
+      <Box
+        sx={{
+          position: "absolute",
+          left: 4,
+          bottom: 4,
+          px: 0.75,
+          borderRadius: 1,
+          bgcolor: "primary.main",
+          color: "#fff",
+          fontSize: 10,
+          fontWeight: 600,
+          lineHeight: "16px",
+        }}
+      >
+        NEW
+      </Box>
+    )}
     {onRemove && (
       <IconButton
-        color="error"
+        className="tile-remove"
         size="small"
         sx={{
           position: "absolute",
           top: 4,
           right: 4,
-          p: 0.5,
-          backgroundColor: "#fff",
-          "&:hover": { backgroundColor: "#fff", color: "red" },
+          p: 0.4,
+          opacity: { xs: 1, md: 0.85 },
+          bgcolor: "rgba(255,255,255,0.95)",
+          color: "error.main",
+          boxShadow: 1,
+          "&:hover": { bgcolor: "#fff" },
         }}
         onClick={(e) => {
           e.stopPropagation();
@@ -285,6 +329,67 @@ const AttachmentTile: React.FC<{
     )}
   </Box>
 );
+
+const Section: React.FC<{
+  title: string;
+  subtitle?: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ title, subtitle, action, children }) => (
+  <Box
+    sx={{
+      border: "1px solid",
+      borderColor: "divider",
+      borderRadius: 3,
+      bgcolor: "background.paper",
+      p: 2.5,
+    }}
+  >
+    <Box
+      display="flex"
+      alignItems="flex-start"
+      justifyContent="space-between"
+      gap={1}
+      mb={2}
+    >
+      <Box>
+        <Typography variant="subtitle1" fontWeight={600} lineHeight={1.3}>
+          {title}
+        </Typography>
+        {subtitle && (
+          <Typography variant="caption" color="textSecondary">
+            {subtitle}
+          </Typography>
+        )}
+      </Box>
+      {action}
+    </Box>
+    {children}
+  </Box>
+);
+
+const FieldLabel: React.FC<{ children: React.ReactNode; required?: boolean }> = ({
+  children,
+  required,
+}) => (
+  <Typography variant="body2" fontWeight={500} mb={0.75}>
+    {children}
+    {required && (
+      <Box component="span" color="error.main" ml={0.25}>
+        *
+      </Box>
+    )}
+  </Typography>
+);
+
+const poundAdornment = {
+  startAdornment: <InputAdornment position="start">£</InputAdornment>,
+};
+
+const money = (value: any) => {
+  const num = Number(value);
+  return Number.isFinite(num) ? `£${num.toFixed(2)}` : "";
+};
 
 const CollectAddEdit: React.FC<CollectAddEditProps> = ({
   open,
@@ -574,7 +679,7 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
     }
   };
 
-  const { getRootProps, getInputProps } = useDropzone({
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
     accept: { "image/*": [], "application/pdf": [".pdf"] },
     multiple: true,
     disabled: isSaving,
@@ -747,6 +852,48 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
     }
   };
 
+  // Numbers only, at most 2 decimals and 10000.10 (same rule as before).
+  const amountChange =
+    (field: "inc_tax" | "excl_tax") => (e: React.ChangeEvent<HTMLInputElement>) => {
+      const value = e.target.value;
+      if (!/^\d*\.?\d{0,2}$/.test(value)) return;
+      if (value !== "" && Number(value) > 10000.1) return;
+      setFormData((prev) => ({ ...prev, [field]: value }));
+    };
+
+  const itemsTotal = collectItemsSum(items);
+  // Sum of the items' quantities (rows without a valid qty are skipped).
+  const totalQty = round2(
+    items.reduce((sum, item) => {
+      const qty = Number(item?.qty);
+      return Number.isFinite(qty) && qty > 0 ? sum + qty : sum;
+    }, 0),
+  );
+  const scanSummary = scannedData
+    ? [
+        `${(scannedData.items || []).length} item${(scannedData.items || []).length === 1 ? "" : "s"}`,
+        scannedData.inc_tax != null && `${money(scannedData.inc_tax)} incl. VAT`,
+        scannedData.vat != null && `VAT ${money(scannedData.vat)}`,
+        scannedData.supplier,
+        scannedData.date,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+
+  const submitLabel =
+    scanning && !isSaving
+      ? "Scanning..."
+      : isSaving
+        ? isEdit
+          ? "Updating..."
+          : "Saving..."
+        : fetching && isEdit
+          ? "Loading..."
+          : isEdit
+            ? "Update"
+            : "Save";
+
   return (
     <Drawer
       anchor="right"
@@ -754,7 +901,7 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
       onClose={onClose}
       PaperProps={{
         sx: {
-          width: { xs: "100%", sm: 500, md: 600 },
+          width: { xs: "100%", sm: 520, md: 640 },
           borderRadius: 0,
           boxShadow: "none",
         },
@@ -763,160 +910,310 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
         disableEscapeKeyDown: isSaving,
       }}
     >
-      <Box
-        p={3}
-        pt={2}
-        height="100%"
-        overflow="auto"
-        display="flex"
-        flexDirection="column"
+      <form
+        onSubmit={handleSubmit}
+        style={{ display: "flex", flexDirection: "column", height: "100%" }}
       >
         {/* Header */}
         <Box
           display="flex"
           alignItems="center"
           justifyContent="space-between"
-          ml={-2}
-          mb={1}
+          px={2}
+          py={1.5}
+          borderBottom="1px solid"
+          borderColor="divider"
         >
-          <Box display="flex" alignItems="center">
+          <Box display="flex" alignItems="center" gap={0.5}>
             <IconButton onClick={onClose} disabled={isSaving}>
               <ArrowBackIcon />
             </IconButton>
-            <Typography variant="h6" fontWeight={700}>
-              {isEdit ? "Edit Collect" : "Add Collect"}
-            </Typography>
+            <Box>
+              <Typography variant="h6" fontWeight={700} lineHeight={1.2}>
+                {isEdit ? "Edit Collect" : "Add Collect"}
+              </Typography>
+              <Typography variant="caption" color="textSecondary">
+                Upload the receipt and the details are filled in for you
+              </Typography>
+            </Box>
           </Box>
           <IconButton onClick={onClose} disabled={isSaving}>
             <IconX />
           </IconButton>
         </Box>
+        {(fetching || scanning) && <LinearProgress sx={{ height: 2 }} />}
 
+        {/* Body */}
         <Box
           sx={{
             flex: 1,
+            overflowY: "auto",
+            bgcolor: "#f7f8fa",
+            p: { xs: 2, sm: 2.5 },
             display: "flex",
             flexDirection: "column",
-            overflow: "hidden",
+            gap: 2,
           }}
         >
-          <form
-            style={{ display: "flex", flexDirection: "column", height: "100%" }}
-            onSubmit={handleSubmit}
+          {/* Receipt files */}
+          <Section
+            title="Receipt"
+            subtitle={`Images or PDFs, up to ${MAX_ATTACHMENTS} files`}
+            action={
+              <Chip
+                size="small"
+                label={`${attachmentCount}/${MAX_ATTACHMENTS}`}
+                color={attachmentCount > 0 ? "primary" : "default"}
+                variant="outlined"
+              />
+            }
           >
-            <Box sx={{ flex: 1, overflowY: "auto", paddingRight: 1, pb: 2 }}>
-              <Grid container spacing={3}>
-                <Grid size={{ xs: 12 }}>
-                  <Typography variant="body2" gutterBottom>
-                    Invoice number
-                  </Typography>
-                  <CustomTextField
-                    fullWidth
-                    placeholder="Enter invoice number"
-                    value={formData.invoice_number}
-                    inputProps={{ maxLength: 22 }}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        invoice_number: e.target.value,
-                      }))
+            {attachmentCount === 0 ? (
+              <Box
+                {...getRootProps()}
+                sx={{
+                  border: "2px dashed",
+                  borderColor: isDragActive ? "primary.main" : "divider",
+                  bgcolor: isDragActive ? "action.hover" : "grey.50",
+                  borderRadius: 3,
+                  py: 4,
+                  px: 2,
+                  cursor: "pointer",
+                  textAlign: "center",
+                  transition: "all .15s",
+                  "&:hover": { borderColor: "primary.main" },
+                }}
+              >
+                <input {...getInputProps()} />
+                <Box color="primary.main" mb={1}>
+                  <IconCloudUpload size={36} stroke={1.5} />
+                </Box>
+                <Typography variant="body1" fontWeight={600}>
+                  Drag & drop receipt photos or PDFs
+                </Typography>
+                <Typography variant="body2" color="textSecondary">
+                  or{" "}
+                  <Box component="span" color="primary.main" fontWeight={600}>
+                    browse files
+                  </Box>
+                  . Several photos of one long receipt are read together.
+                </Typography>
+              </Box>
+            ) : (
+              <Box display="flex" flexWrap="wrap" gap={1.5}>
+                {savedAttachments.map((attachment, index) => (
+                  <AttachmentTile
+                    key={`saved-${attachment.id ?? index}`}
+                    src={attachment.thumb_url || attachment.url}
+                    isPdf={attachment.is_pdf}
+                    label={attachment.original_name || `File ${index + 1}`}
+                    onOpen={() =>
+                      window.open(attachment.url, "_blank", "noopener")
+                    }
+                    onRemove={
+                      attachment.id != null && !isSaving
+                        ? () => removeSavedAttachment(attachment)
+                        : undefined
                     }
                   />
-                </Grid>
-
-                <Grid size={{ xs: 12 }}>
-                  <Typography variant="body2" gutterBottom>
-                    Project
-                  </Typography>
-                  <Autocomplete
-                    options={projects}
-                    getOptionLabel={(option) => option.name || ""}
-                    value={
-                      projects.find((p) => p.id === formData.project_id) || null
+                ))}
+                {pendingFiles.map((pending) => (
+                  <AttachmentTile
+                    key={pending.key}
+                    src={pending.src}
+                    isPdf={pending.isPdf}
+                    label={pending.file.name}
+                    isNew
+                    onOpen={() => window.open(pending.src, "_blank", "noopener")}
+                    onRemove={
+                      isSaving ? undefined : () => removePendingFile(pending.key)
                     }
-                    onChange={(_, value) =>
-                      setFormData((prev) => {
-                        const nextProjectId = value?.id ?? null;
-                        const addressStillValid = addresses.some(
-                          (address) =>
-                            address.id === prev.address_id &&
-                            Number(address.project_id) === Number(nextProjectId),
-                        );
-                        return {
-                          ...prev,
-                          project_id: nextProjectId,
-                          address_id: addressStillValid ? prev.address_id : null,
-                          address_manual: addressStillValid
-                            ? prev.address_manual
-                            : prev.address_id
-                              ? ""
-                              : prev.address_manual,
-                        };
-                      })
-                    }
-                    renderInput={(params) => (
-                      <TextField {...params} placeholder="Select Project" />
-                    )}
                   />
-                </Grid>
+                ))}
+                {attachmentCount < MAX_ATTACHMENTS && (
+                  <Box
+                    {...getRootProps()}
+                    sx={{
+                      width: TILE_SIZE,
+                      height: TILE_SIZE,
+                      border: "2px dashed",
+                      borderColor: isDragActive ? "primary.main" : "divider",
+                      borderRadius: 2,
+                      cursor: "pointer",
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      color: "primary.main",
+                      transition: "all .15s",
+                      "&:hover": { borderColor: "primary.main", bgcolor: "action.hover" },
+                    }}
+                  >
+                    <input {...getInputProps()} />
+                    <IconPlus size={20} />
+                    <Typography variant="caption" fontWeight={600}>
+                      Add more
+                    </Typography>
+                  </Box>
+                )}
+              </Box>
+            )}
 
-                <Grid size={{ xs: 12 }}>
-                  <Typography variant="body2" gutterBottom>
-                    Case
+            {scanning && (
+              <Box display="flex" alignItems="center" gap={1} mt={2}>
+                <CircularProgress size={14} />
+                <Typography variant="body2" color="textSecondary">
+                  Reading {pendingFiles.length > 1 ? `${pendingFiles.length} files` : "the receipt"}...
+                </Typography>
+              </Box>
+            )}
+
+            {!scanning && scannedData && (
+              <Box
+                mt={2}
+                p={1.5}
+                borderRadius={2}
+                sx={{ bgcolor: "rgba(46, 125, 50, 0.08)" }}
+              >
+                <Box display="flex" alignItems="center" gap={1}>
+                  <Box color="success.main" display="flex">
+                    <IconSparkles size={18} />
+                  </Box>
+                  <Typography variant="body2" fontWeight={600}>
+                    Filled from scan
                   </Typography>
-                  <Autocomplete
-                    freeSolo
-                    options={projectCases}
-                    getOptionLabel={(option) =>
-                      typeof option === "string" ? option : option.name || ""
-                    }
-                    getOptionKey={(option) =>
-                      typeof option === "string" ? option : String(option.id)
-                    }
-                    isOptionEqualToValue={(a, b) => {
-                      if (typeof a === "string" || typeof b === "string") {
-                        return (
-                          (typeof a === "string" ? a : a.name) ===
-                          (typeof b === "string" ? b : b.name)
-                        );
-                      }
-                      return a.id === b.id;
-                    }}
-                    value={
-                      formData.address_id
-                        ? projectCases.find((a) => a.id === formData.address_id) ||
-                          null
-                        : formData.address_manual || null
-                    }
-                    onChange={(_, value) => {
-                      if (typeof value === "string") {
-                        const match = projectCases.find(
-                          (a) =>
-                            a.name.toLowerCase() === value.trim().toLowerCase(),
-                        );
-                        setFormData((prev) => ({
-                          ...prev,
-                          address_id: match?.id ?? null,
-                          address_manual: match ? "" : value,
-                        }));
-                        return;
-                      }
-                      if (value && typeof value === "object") {
-                        setFormData((prev) => ({
-                          ...prev,
-                          address_id: value.id,
-                          address_manual: "",
-                        }));
-                        return;
-                      }
-                      setFormData((prev) => ({
+                </Box>
+                <Typography variant="body2" color="textSecondary" mt={0.5}>
+                  {scanSummary}. Check the values below before saving.
+                </Typography>
+                {Array.isArray(scannedData.attachments) &&
+                  scannedData.attachments.length > 1 && (
+                    <Box mt={1}>
+                      {scannedData.attachments.map((a: any) => (
+                        <Typography
+                          key={a.index}
+                          variant="caption"
+                          color="textSecondary"
+                          display="block"
+                          noWrap
+                        >
+                          {a.original_name || `File ${a.index + 1}`}:{" "}
+                          {[
+                            a.invoice_number && `#${a.invoice_number}`,
+                            a.inc_tax != null && `incl. ${money(a.inc_tax)}`,
+                            a.vat != null && `VAT ${money(a.vat)}`,
+                            `${a.items?.length || 0} item(s)`,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </Typography>
+                      ))}
+                    </Box>
+                  )}
+              </Box>
+            )}
+          </Section>
+
+          {/* Details */}
+          <Section title="Details">
+            <Grid container spacing={2}>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <FieldLabel>Invoice number</FieldLabel>
+                <CustomTextField
+                  fullWidth
+                  placeholder="Enter invoice number"
+                  value={formData.invoice_number ?? ""}
+                  inputProps={{ maxLength: 22 }}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      invoice_number: e.target.value,
+                    }))
+                  }
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <FieldLabel>Date</FieldLabel>
+                <CustomTextField
+                  type="date"
+                  fullWidth
+                  placeholder="dd/mm/yyyy"
+                  value={formData.receipt_date ?? ""}
+                  onFocus={(e: any) => e.target.showPicker()}
+                  onClick={(e: any) =>
+                    (e.target as HTMLInputElement).showPicker()
+                  }
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      receipt_date: e.target.value,
+                    }))
+                  }
+                />
+              </Grid>
+
+              <Grid size={{ xs: 12 }}>
+                <FieldLabel required>Project</FieldLabel>
+                <Autocomplete
+                  options={projects}
+                  getOptionLabel={(option) => option.name || ""}
+                  value={
+                    projects.find((p) => p.id === formData.project_id) || null
+                  }
+                  onChange={(_, value) =>
+                    setFormData((prev) => {
+                      const nextProjectId = value?.id ?? null;
+                      const addressStillValid = addresses.some(
+                        (address) =>
+                          address.id === prev.address_id &&
+                          Number(address.project_id) === Number(nextProjectId),
+                      );
+                      return {
                         ...prev,
-                        address_id: null,
-                        address_manual: "",
-                      }));
-                    }}
-                    onInputChange={(_, value, reason) => {
-                      if (reason !== "input") return;
+                        project_id: nextProjectId,
+                        address_id: addressStillValid ? prev.address_id : null,
+                        address_manual: addressStillValid
+                          ? prev.address_manual
+                          : prev.address_id
+                            ? ""
+                            : prev.address_manual,
+                      };
+                    })
+                  }
+                  renderInput={(params) => (
+                    <TextField {...params} placeholder="Select project" />
+                  )}
+                />
+              </Grid>
+
+              <Grid size={{ xs: 12 }}>
+                <FieldLabel>Case</FieldLabel>
+                <Autocomplete
+                  freeSolo
+                  options={projectCases}
+                  getOptionLabel={(option) =>
+                    typeof option === "string" ? option : option.name || ""
+                  }
+                  getOptionKey={(option) =>
+                    typeof option === "string" ? option : String(option.id)
+                  }
+                  isOptionEqualToValue={(a, b) => {
+                    if (typeof a === "string" || typeof b === "string") {
+                      return (
+                        (typeof a === "string" ? a : a.name) ===
+                        (typeof b === "string" ? b : b.name)
+                      );
+                    }
+                    return a.id === b.id;
+                  }}
+                  value={
+                    formData.address_id
+                      ? projectCases.find((a) => a.id === formData.address_id) ||
+                        null
+                      : formData.address_manual || null
+                  }
+                  onChange={(_, value) => {
+                    if (typeof value === "string") {
                       const match = projectCases.find(
                         (a) =>
                           a.name.toLowerCase() === value.trim().toLowerCase(),
@@ -926,437 +1223,315 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
                         address_id: match?.id ?? null,
                         address_manual: match ? "" : value,
                       }));
-                    }}
-                    renderInput={(params) => (
-                      <TextField
-                        {...params}
-                        placeholder={
-                          formData.project_id
-                            ? "Select case"
-                            : "Select a project first"
-                        }
-                      />
-                    )}
-                  />
-                </Grid>
-
-                <Grid size={{ xs: 12 }}>
-                  <Typography variant="body2" gutterBottom>
-                    Supplier
-                  </Typography>
-                  <Autocomplete
-                    options={suppliers}
-                    getOptionLabel={(option) => option.name || ""}
-                    value={
-                      suppliers.find((s) => s.id === formData.supplier_id) ||
-                      null
+                      return;
                     }
-                    onChange={(_, value) =>
+                    if (value && typeof value === "object") {
                       setFormData((prev) => ({
                         ...prev,
-                        supplier_id: value?.id ?? null,
-                      }))
-                    }
-                    renderInput={(params) => (
-                      <TextField {...params} placeholder="Select Supplier" />
-                    )}
-                  />
-                </Grid>
-                <Grid size={{ xs: 12 }}>
-                  <Typography variant="body2" gutterBottom>
-                    Date
-                  </Typography>
-                  <CustomTextField
-                    type="date"
-                    fullWidth
-                    placeholder="dd/mm/yyyy"
-                    value={formData.receipt_date ?? ""}
-                    onFocus={(e: any) => e.target.showPicker()}
-                    onClick={(e: any) =>
-                      (e.target as HTMLInputElement).showPicker()
-                    }
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        receipt_date: e.target.value,
-                      }))
-                    }
-                  />
-                </Grid>
-
-                <Grid size={{ xs: 6 }}>
-                  <Typography variant="body2" gutterBottom>
-                    Incl. Tax
-                  </Typography>
-
-                  <CustomTextField
-                    fullWidth
-                    value={formData.inc_tax ?? ""}
-                    onChange={(e: any) => {
-                      const value = e.target.value;
-
-                      // Numbers only, maximum 2 decimal places
-                      if (!/^\d*\.?\d{0,2}$/.test(value)) {
-                        return;
-                      }
-
-                      // Maximum allowed: 10000.10
-                      if (value !== "" && Number(value) > 10000.1) {
-                        return;
-                      }
-
-                      setFormData((prev) => ({
-                        ...prev,
-                        inc_tax: value,
+                        address_id: value.id,
+                        address_manual: "",
                       }));
-                    }}
-                    placeholder="0.00"
-                  />
-                </Grid>
-
-                <Grid size={{ xs: 6 }}>
-                  <Typography variant="body2" gutterBottom>
-                    Excl. Tax
-                  </Typography>
-
-                  <CustomTextField
-                    fullWidth
-                    value={formData.excl_tax ?? ""}
-                    onChange={(e: any) => {
-                      const value = e.target.value;
-
-                      // Numbers only, maximum 2 decimal places
-                      if (!/^\d*\.?\d{0,2}$/.test(value)) {
-                        return;
-                      }
-
-                      // Maximum allowed: 10000.10
-                      if (value !== "" && Number(value) > 10000.1) {
-                        return;
-                      }
-
-                      setFormData((prev) => ({
-                        ...prev,
-                        excl_tax: value,
-                      }));
-                    }}
-                    placeholder="0.00"
-                  />
-                </Grid>
-
-                {vatAmount != null && (
-                  <Grid size={{ xs: 12 }} mt={-2}>
-                    <Typography variant="body2" color="textSecondary">
-                      VAT: £{vatAmount.toFixed(2)}
-                    </Typography>
-                  </Grid>
-                )}
-
-                <Grid size={{ xs: 12 }}>
-                  <Typography variant="body2" gutterBottom mb={1}>
-                    Files (Image / PDF) · {attachmentCount}/{MAX_ATTACHMENTS}
-                  </Typography>
-                  <Box display="flex" flexWrap="wrap" gap={1.5} mb={2}>
-                    {savedAttachments.map((attachment, index) => (
-                      <AttachmentTile
-                        key={`saved-${attachment.id ?? index}`}
-                        src={attachment.thumb_url || attachment.url}
-                        isPdf={attachment.is_pdf}
-                        label={attachment.original_name || `File ${index + 1}`}
-                        onOpen={() =>
-                          window.open(attachment.url, "_blank", "noopener")
-                        }
-                        onRemove={
-                          attachment.id != null && !isSaving
-                            ? () => removeSavedAttachment(attachment)
-                            : undefined
-                        }
-                      />
-                    ))}
-                    {pendingFiles.map((pending) => (
-                      <AttachmentTile
-                        key={pending.key}
-                        src={pending.src}
-                        isPdf={pending.isPdf}
-                        label={pending.file.name}
-                        isNew
-                        onOpen={() =>
-                          window.open(pending.src, "_blank", "noopener")
-                        }
-                        onRemove={
-                          isSaving
-                            ? undefined
-                            : () => removePendingFile(pending.key)
-                        }
-                      />
-                    ))}
-                    {attachmentCount < MAX_ATTACHMENTS && (
-                      <Box
-                        {...getRootProps()}
-                        sx={{
-                          width: TILE_SIZE,
-                          height: TILE_SIZE,
-                          border: "2px dashed",
-                          borderColor: "primary.main",
-                          borderRadius: 2,
-                          cursor: "pointer",
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          textAlign: "center",
-                          p: 1,
-                        }}
-                      >
-                        <input {...getInputProps()} />
-                        <IconPlus size={22} />
-                        <Typography variant="caption" color="textSecondary">
-                          {attachmentCount === 0
-                            ? "Click or drag images/PDFs"
-                            : "Add more"}
-                        </Typography>
-                      </Box>
-                    )}
-                  </Box>
-                </Grid>
-              </Grid>
-              <Box
-                mt={2}
-                p={2}
-                bgcolor="#f8f9fa"
-                borderRadius={2}
-                border="1px solid #eef0f4"
-              >
-                <Box
-                  display="flex"
-                  alignItems="center"
-                  justifyContent="space-between"
-                  mb={1}
-                >
-                  <Typography variant="subtitle2">
-                    Items ({items.length})
-                  </Typography>
-                  <Button
-                    size="small"
-                    startIcon={<IconPlus size={16} />}
-                    onClick={() =>
-                      setItems((prev) => [...prev, emptyCollectItem()])
+                      return;
                     }
-                    sx={{ textTransform: "none" }}
-                  >
-                    Add item
-                  </Button>
-                </Box>
-                {scannedData?.supplier && (
-                  <Typography variant="body2">
-                    <strong>Supplier:</strong> {scannedData.supplier}
-                  </Typography>
-                )}
-                {scannedData?.amount && (
-                  <Typography variant="body2">
-                    <strong>Amount:</strong> {scannedData.amount}
-                  </Typography>
-                )}
-                {scannedData?.vat != null && (
-                  <Typography variant="body2">
-                    <strong>VAT:</strong> {Number(scannedData.vat).toFixed(2)}
-                  </Typography>
-                )}
-                {Array.isArray(scannedData?.attachments) &&
-                  scannedData.attachments.length > 1 && (
-                    <Box mt={0.5}>
-                      {scannedData.attachments.map((a: any) => (
-                        <Typography
-                          key={a.index}
-                          variant="caption"
-                          color="textSecondary"
-                          display="block"
-                        >
-                          {a.original_name || `File ${a.index + 1}`}:{" "}
-                          {[
-                            a.invoice_number && `#${a.invoice_number}`,
-                            a.inc_tax != null &&
-                              `incl. ${Number(a.inc_tax).toFixed(2)}`,
-                            a.vat != null && `VAT ${Number(a.vat).toFixed(2)}`,
-                            `${a.items?.length || 0} item(s)`,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </Typography>
-                      ))}
-                    </Box>
+                    setFormData((prev) => ({
+                      ...prev,
+                      address_id: null,
+                      address_manual: "",
+                    }));
+                  }}
+                  onInputChange={(_, value, reason) => {
+                    if (reason !== "input") return;
+                    const match = projectCases.find(
+                      (a) => a.name.toLowerCase() === value.trim().toLowerCase(),
+                    );
+                    setFormData((prev) => ({
+                      ...prev,
+                      address_id: match?.id ?? null,
+                      address_manual: match ? "" : value,
+                    }));
+                  }}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      placeholder={
+                        formData.project_id
+                          ? "Select or type a case"
+                          : "Select a project first"
+                      }
+                    />
                   )}
-                {scannedData?.date && (
-                  <Typography variant="body2">
-                    <strong>Date:</strong> {scannedData.date}
-                  </Typography>
-                )}
-                <TableContainer
-                  component={Paper}
-                  variant="outlined"
-                  sx={{ mt: 1 }}
-                >
-                  <Table size="small">
-                    <TableHead sx={{ bgcolor: "background.default" }}>
-                      <TableRow>
-                        <TableCell sx={{ fontWeight: 600, width: 80 }}>
-                          Qty
-                        </TableCell>
-                        <TableCell sx={{ fontWeight: 600 }}>
-                          Description
-                        </TableCell>
-                        <TableCell sx={{ fontWeight: 600, width: 110 }}>
-                          Unit Price
-                        </TableCell>
-                        <TableCell sx={{ fontWeight: 600, width: 90 }}>
-                          Total
-                        </TableCell>
-                        <TableCell sx={{ width: 40 }} />
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {items.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={5}>
-                            <Typography variant="body2" color="textSecondary">
-                              No items yet. Scan a receipt or add an item.
-                            </Typography>
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        items.map((it: any, idx: number) => (
-                          <TableRow key={it.id ?? `new-${idx}`}>
-                            <TableCell>
-                              <CustomTextField
-                                size="small"
-                                value={it.qty ?? ""}
-                                onChange={(e: any) => {
-                                  const value = e.target.value;
-                                  if (
-                                    value !== "" &&
-                                    !/^\d*\.?\d{0,2}$/.test(value)
-                                  ) {
-                                    return;
-                                  }
-                                  if (isCompleteZeroAmount(value)) {
-                                    return;
-                                  }
-                                  updateItem(idx, "qty", value);
-                                }}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <CustomTextField
-                                size="small"
-                                fullWidth
-                                value={it.description || it.item_name || ""}
-                                onChange={(e: any) =>
-                                  updateItem(idx, "description", e.target.value)
-                                }
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <CustomTextField
-                                size="small"
-                                value={it.unit_price ?? it.price ?? ""}
-                                onChange={(e: any) => {
-                                  const value = e.target.value;
-                                  if (
-                                    value !== "" &&
-                                    !/^\d*\.?\d{0,2}$/.test(value)
-                                  ) {
-                                    return;
-                                  }
-                                  if (isCompleteZeroAmount(value)) {
-                                    return;
-                                  }
-                                  updateItem(idx, "unit_price", value);
-                                }}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Typography variant="body2">
-                                {it.total || it.line_total || ""}
-                              </Typography>
-                            </TableCell>
-                            <TableCell>
-                              <IconButton
-                                size="small"
-                                color="error"
-                                onClick={() =>
-                                  setItems((prev) => {
-                                    const next = prev.filter(
-                                      (_, itemIdx) => itemIdx !== idx,
-                                    );
-                                    syncIncTaxFromItems(next);
-                                    return next;
-                                  })
-                                }
-                              >
-                                <IconTrash size={16} />
-                              </IconButton>
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              </Box>
-            </Box>
+                />
+              </Grid>
 
-            {/* Sticky Footer */}
-            <Box
-              sx={{
-                display: "flex",
-                justifyContent: "start",
-                gap: 2,
-                // borderTop: "1px solid",
-                // borderColor: "divider",
-                position: "sticky",
-                bottom: 0,
-                bgcolor: "background.paper",
-                zIndex: 10,
-              }}
-            >
+              <Grid size={{ xs: 12 }}>
+                <FieldLabel>Supplier</FieldLabel>
+                <Autocomplete
+                  options={suppliers}
+                  getOptionLabel={(option) => option.name || ""}
+                  value={
+                    suppliers.find((s) => s.id === formData.supplier_id) || null
+                  }
+                  onChange={(_, value) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      supplier_id: value?.id ?? null,
+                    }))
+                  }
+                  renderInput={(params) => (
+                    <TextField {...params} placeholder="Select supplier" />
+                  )}
+                />
+              </Grid>
+            </Grid>
+          </Section>
+
+          {/* Amounts */}
+          <Section title="Amounts">
+            <Grid container spacing={2}>
+              <Grid size={{ xs: 12, sm: 3 }}>
+                <FieldLabel>Excl. Tax</FieldLabel>
+                <CustomTextField
+                  fullWidth
+                  placeholder="0.00"
+                  value={formData.excl_tax ?? ""}
+                  onChange={amountChange("excl_tax")}
+                  InputProps={poundAdornment}
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 3 }}>
+                <FieldLabel>VAT</FieldLabel>
+                <CustomTextField
+                  fullWidth
+                  disabled
+                  placeholder="Auto"
+                  value={vatAmount != null ? vatAmount.toFixed(2) : ""}
+                  InputProps={poundAdornment}
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 3 }}>
+                <FieldLabel>Total Qty</FieldLabel>
+                <CustomTextField
+                  fullWidth
+                  disabled
+                  placeholder="0"
+                  value={totalQty > 0 ? String(totalQty) : ""}
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 3 }}>
+                <FieldLabel>Incl. Tax</FieldLabel>
+                <CustomTextField
+                  fullWidth
+                  placeholder="0.00"
+                  value={formData.inc_tax ?? ""}
+                  onChange={amountChange("inc_tax")}
+                  InputProps={poundAdornment}
+                  sx={{ "& input": { fontWeight: 600 } }}
+                />
+              </Grid>
+            </Grid>
+          </Section>
+
+          {/* Items */}
+          <Section
+            title="Items"
+            subtitle={
+              items.length
+                ? `${items.length} item${items.length === 1 ? "" : "s"}`
+                : "Scan a receipt or add items by hand"
+            }
+            action={
               <Button
-                color="primary"
-                variant="contained"
-                size="large"
-                type="submit"
-                disabled={isSaving || fetching || scanning}
-                sx={{ borderRadius: 3, minWidth: 120 }}
+                size="small"
+                variant="outlined"
+                startIcon={<IconPlus size={16} />}
+                onClick={() => setItems((prev) => [...prev, emptyCollectItem()])}
+                sx={{ textTransform: "none", borderRadius: 2 }}
               >
-                {scanning && !isSaving
-                  ? "Scanning..."
-                  : isSaving
-                  ? isEdit
-                    ? "Updating..."
-                    : "Saving..."
-                  : fetching && isEdit
-                    ? "Loading..."
-                    : isEdit
-                      ? "Update"
-                      : "Save"}
+                Add item
               </Button>
-              <Button
-                color="inherit"
-                onClick={onClose}
-                variant="contained"
-                size="large"
-                disabled={isSaving}
+            }
+          >
+            {items.length === 0 ? (
+              <Box
+                py={3}
+                textAlign="center"
+                border="1px dashed"
+                borderColor="divider"
+                borderRadius={2}
+              >
+                <Box color="text.disabled" mb={0.5}>
+                  <IconReceipt size={28} stroke={1.5} />
+                </Box>
+                <Typography variant="body2" color="textSecondary">
+                  No items yet
+                </Typography>
+              </Box>
+            ) : (
+              <TableContainer
                 sx={{
-                  backgroundColor: "transparent",
-                  borderRadius: 3,
-                  color: "GrayText",
+                  border: "1px solid",
+                  borderColor: "divider",
+                  borderRadius: 2,
                 }}
               >
-                Close
-              </Button>
-            </Box>
-          </form>
+                <Table
+                  size="small"
+                  sx={{
+                    "& td, & th": { px: 1, borderColor: "divider" },
+                    "& th": {
+                      fontWeight: 600,
+                      color: "text.secondary",
+                      fontSize: 12,
+                      textTransform: "uppercase",
+                      bgcolor: "grey.50",
+                    },
+                  }}
+                >
+                  <TableHead>
+                    <TableRow>
+                      <TableCell sx={{ width: 72 }}>Qty</TableCell>
+                      <TableCell>Description</TableCell>
+                      <TableCell sx={{ width: 110 }}>Unit price</TableCell>
+                      <TableCell align="right" sx={{ width: 90 }}>
+                        Total
+                      </TableCell>
+                      <TableCell sx={{ width: 40 }} />
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {items.map((it: any, idx: number) => (
+                      <TableRow key={it.id ?? `new-${idx}`} hover>
+                        <TableCell>
+                          <CustomTextField
+                            size="small"
+                            placeholder="0"
+                            value={it.qty ?? ""}
+                            onChange={(e: any) => {
+                              const value = e.target.value;
+                              if (value !== "" && !/^\d*\.?\d{0,2}$/.test(value)) {
+                                return;
+                              }
+                              if (isCompleteZeroAmount(value)) return;
+                              updateItem(idx, "qty", value);
+                            }}
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <CustomTextField
+                            size="small"
+                            fullWidth
+                            placeholder="Item description"
+                            value={it.description || it.item_name || ""}
+                            onChange={(e: any) =>
+                              updateItem(idx, "description", e.target.value)
+                            }
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <CustomTextField
+                            size="small"
+                            placeholder="0.00"
+                            value={it.unit_price ?? it.price ?? ""}
+                            onChange={(e: any) => {
+                              const value = e.target.value;
+                              if (value !== "" && !/^\d*\.?\d{0,2}$/.test(value)) {
+                                return;
+                              }
+                              if (isCompleteZeroAmount(value)) return;
+                              updateItem(idx, "unit_price", value);
+                            }}
+                          />
+                        </TableCell>
+                        <TableCell align="right">
+                          <Typography variant="body2" fontWeight={500}>
+                            {money(it.total || it.line_total) || "-"}
+                          </Typography>
+                        </TableCell>
+                        <TableCell>
+                          <IconButton
+                            size="small"
+                            color="error"
+                            onClick={() =>
+                              setItems((prev) => {
+                                const next = prev.filter(
+                                  (_, itemIdx) => itemIdx !== idx,
+                                );
+                                syncIncTaxFromItems(next);
+                                return next;
+                              })
+                            }
+                          >
+                            <IconTrash size={16} />
+                          </IconButton>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    <TableRow>
+                      <TableCell colSpan={3} sx={{ borderBottom: 0 }}>
+                        <Typography variant="body2" fontWeight={600}>
+                          Items total
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="right" sx={{ borderBottom: 0 }}>
+                        <Typography variant="body2" fontWeight={700}>
+                          {money(itemsTotal)}
+                        </Typography>
+                      </TableCell>
+                      <TableCell sx={{ borderBottom: 0 }} />
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </Section>
         </Box>
-      </Box>
+
+        {/* Footer */}
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 2,
+            px: { xs: 2, sm: 2.5 },
+            py: 1.5,
+            borderTop: "1px solid",
+            borderColor: "divider",
+            bgcolor: "background.paper",
+          }}
+        >
+          <Box>
+            <Typography variant="caption" color="textSecondary" display="block">
+              Total incl. VAT
+            </Typography>
+            <Typography variant="h6" fontWeight={700} lineHeight={1.2}>
+              {toAmount(formData.inc_tax) != null
+                ? money(formData.inc_tax)
+                : "£0.00"}
+            </Typography>
+          </Box>
+          <Box display="flex" gap={1.5}>
+            <Button
+              color="inherit"
+              variant="outlined"
+              onClick={onClose}
+              disabled={isSaving}
+              sx={{ borderRadius: 2, minWidth: 100, borderColor: "divider" }}
+            >
+              Cancel
+            </Button>
+            <Button
+              color="primary"
+              variant="contained"
+              type="submit"
+              disabled={isSaving || fetching || scanning}
+              sx={{ borderRadius: 2, minWidth: 120 }}
+            >
+              {submitLabel}
+            </Button>
+          </Box>
+        </Box>
+      </form>
     </Drawer>
   );
 };
