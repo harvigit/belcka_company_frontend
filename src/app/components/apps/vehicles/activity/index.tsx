@@ -64,7 +64,11 @@ const ActivityPage: React.FC = () => {
     const [sorting, setSorting] = useState<SortingState>([]);
     const [pagination, setPagination] = useState({pageIndex: 0, pageSize: 50});
 
-    const from = period === 'all' ? '' : dayjs().subtract(Number(period), 'day').toISOString();
+    // fixed per period: a fresh timestamp each render changes rows, which resets the page and renders again forever
+    const from = useMemo(
+        () => (period === 'all' ? '' : dayjs().subtract(Number(period), 'day').toISOString()),
+        [period],
+    );
     const rows = useMemo(() => {
         const term = search.trim().toLowerCase();
         return [...activities]
