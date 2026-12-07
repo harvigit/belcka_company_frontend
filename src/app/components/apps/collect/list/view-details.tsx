@@ -59,15 +59,29 @@ const CollectViewDetails: React.FC<CollectViewDetailsProps> = ({
   const [data, setData] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewIndex, setPreviewIndex] = useState(0);
+
+  // Every receipt file of the collect (older responses only have `image`).
+  const attachments: { url: string; is_pdf: boolean; name: string }[] = (
+    Array.isArray(data?.attachments)
+      ? data.attachments.map((a: any, i: number) => ({
+          url: a.url,
+          is_pdf: a.is_pdf ?? isPdf(a.url),
+          name: a.original_name || `Attachment ${i + 1}`,
+        }))
+      : data?.image
+        ? [{ url: data.image, is_pdf: isPdf(data.image), name: "Attachment" }]
+        : []
+  ).filter((a: any) => !!a.url);
+  const imageAttachments = attachments.filter((a) => !a.is_pdf);
 
   const openReceipt = (url?: string | null) => {
     if (!url) return;
-    if (isPdf(url)) {
+    if (isPdf(url) || !imageAttachments.some((a) => a.url === url)) {
       window.open(url, "_blank", "noopener,noreferrer");
       return;
     }
-    setPreviewUrl(url);
+    setPreviewIndex(imageAttachments.findIndex((a) => a.url === url));
     setPreviewOpen(true);
   };
 
@@ -318,6 +332,18 @@ const CollectViewDetails: React.FC<CollectViewDetailsProps> = ({
                   </Typography>
                 </Box>
                 <Box display="flex" alignItems="center">
+                  <IconFileInvoice
+                    size={20}
+                    style={{ color: "#888", marginRight: 16 }}
+                  />
+                  <Typography variant="body2" color="textSecondary" width={120}>
+                    VAT
+                  </Typography>
+                  <Typography variant="body2" fontWeight={500}>
+                    {data.vat !== null && data.vat !== undefined ? `£${Number(data.vat).toFixed(2)}` : "-"}
+                  </Typography>
+                </Box>
+                <Box display="flex" alignItems="center">
                   <IconUser
                     size={20}
                     style={{ color: "#888", marginRight: 16 }}
@@ -336,10 +362,13 @@ const CollectViewDetails: React.FC<CollectViewDetailsProps> = ({
                   />
                   <Box>
                     <Typography variant="body2" color="textSecondary" mb={1}>
-                      Document / Receipt
+                      Documents / Receipts
+                      {attachments.length > 1 ? ` (${attachments.length})` : ""}
                     </Typography>
-                    {data.image && (
+                    <Stack spacing={1}>
+                    {attachments.map((attachment, index) => (
                       <Box
+                        key={`${attachment.url}-${index}`}
                         sx={{
                           display: "flex",
                           alignItems: "center",
@@ -350,7 +379,7 @@ const CollectViewDetails: React.FC<CollectViewDetailsProps> = ({
                           cursor: "pointer",
                           "&:hover": { bgcolor: "#f9f9f9" },
                         }}
-                        onClick={() => openReceipt(data.image)}
+                        onClick={() => openReceipt(attachment.url)}
                       >
                         <Box
                           sx={{
@@ -362,7 +391,7 @@ const CollectViewDetails: React.FC<CollectViewDetailsProps> = ({
                             overflow: "hidden",
                           }}
                         >
-                          {data.image.toLowerCase().endsWith(".pdf") ? (
+                          {attachment.is_pdf ? (
                             <Box
                               display="flex"
                               alignItems="center"
@@ -380,8 +409,8 @@ const CollectViewDetails: React.FC<CollectViewDetailsProps> = ({
                             </Box>
                           ) : (
                             <Image
-                              src={data.image}
-                              alt="Receipt"
+                              src={attachment.url}
+                              alt={attachment.name}
                               fill
                               style={{ objectFit: "cover" }}
                             />
@@ -389,14 +418,15 @@ const CollectViewDetails: React.FC<CollectViewDetailsProps> = ({
                         </Box>
                         <Box flex={1} overflow="hidden">
                           <Typography variant="body2" noWrap fontWeight={500}>
-                            Attachment
+                            {attachment.name}
                           </Typography>
                         </Box>
                         <IconButton size="small">
                           <IconEye size={18} />
                         </IconButton>
                       </Box>
-                    )}
+                    ))}
+                    </Stack>
                   </Box>
                 </Box>
               </Stack>
@@ -493,14 +523,16 @@ const CollectViewDetails: React.FC<CollectViewDetailsProps> = ({
                   </TableBody>
                 </Table>
               </TableContainer>
-              {data.image && (
+              {attachments.length > 0 && (
                 <Button
                   startIcon={<IconFileText size={18} />}
-                  onClick={() => openReceipt(data.image)}
+                  onClick={() => openReceipt(attachments[0].url)}
                   sx={{ mt: 2, textTransform: "none", fontWeight: 600 }}
                   color="primary"
                 >
-                  View full receipt
+                  {attachments.length > 1
+                    ? "View full receipts"
+                    : "View full receipt"}
                 </Button>
               )}
             </Box>
@@ -575,18 +607,13 @@ const CollectViewDetails: React.FC<CollectViewDetailsProps> = ({
     </Drawer>
     <AttachmentLightbox
       open={previewOpen}
-      slides={
-        previewUrl
-          ? [
-              {
-                src: previewUrl,
-                alt: "Receipt",
-                downloadFilename:
-                  previewUrl.split("?")[0].split("/").pop() || "receipt.jpg",
-              },
-            ]
-          : []
-      }
+      index={Math.max(0, previewIndex)}
+      slides={imageAttachments.map((attachment) => ({
+        src: attachment.url,
+        alt: attachment.name,
+        downloadFilename:
+          attachment.url.split("?")[0].split("/").pop() || "receipt.jpg",
+      }))}
       onClose={() => setPreviewOpen(false)}
     />
     </>
