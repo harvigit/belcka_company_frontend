@@ -22,7 +22,7 @@ const formatActivityDateTime = (value: string | Date) => {
     }
 
     return {
-        date: dateValue.toLocaleDateString(),
+        date: dateValue.toLocaleDateString('en-GB'),
         time: dateValue.toLocaleTimeString(),
     };
 };
