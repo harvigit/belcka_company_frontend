@@ -30,7 +30,6 @@ import { flexRender } from "@/utils/flexRender";
 import {
   IconEye,
   IconFilter,
-  IconInfoCircle,
   IconSearch,
   IconX,
 } from "@tabler/icons-react";
@@ -48,6 +47,17 @@ import CustomCheckbox from "@/app/components/forms/theme-elements/CustomCheckbox
 import { usePersistentColumnVisibility } from "@/hooks/usePersistentColumnVisibility";
 import ColumnVisibilityPopover from "@/app/components/common/ColumnVisibilityPopover";
 import InternalOrderDetailDrawer from "./InternalOrderDetailDrawer";
+import AttachmentLightbox from "@/app/components/common/AttachmentLightbox";
+
+// Thumbnails shown in the File column; the rest are behind a "+N" tile.
+const MAX_FILE_THUMBS = 3;
+
+const isPdfUrl = (url: string) =>
+  url.split("?")[0].toLowerCase().endsWith(".pdf");
+
+// Every file of an order (collect receipts: `files`; older responses only `file`).
+const filesOf = (row: { file?: string | null; files?: string[] }) =>
+  row.files?.length ? row.files : row.file ? [row.file] : [];
 
 type OrderItem = {
   product_name?: string | null;
@@ -80,6 +90,7 @@ type InternalOrderRow = {
   total_formatted?: string | null;
   currency?: string | null;
   file?: string | null;
+  files?: string[];
   items?: OrderItem[];
 };
 
@@ -126,6 +137,11 @@ const InternalOrders = ({ projectId }: { projectId: number }) => {
     null,
   );
   const [columnSearch, setColumnSearch] = useState("");
+  // images of one order shown in the lightbox, opened at `index`
+  const [filePreview, setFilePreview] = useState<{
+    urls: string[];
+    index: number;
+  } | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<InternalOrderRow | null>(
     null,
   );
@@ -246,25 +262,125 @@ const InternalOrders = ({ projectId }: { projectId: number }) => {
         id: "file",
         enableSorting: false,
         header: () => <Typography variant="subtitle2">File</Typography>,
-        cell: ({ row }) =>
-          row.original.file ? (
-            <Tooltip title="View file">
-              <IconButton
-                size="small"
-                color="primary"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  window.open(row.original.file as string, "_blank");
-                }}
-              >
-                <IconInfoCircle size={18} />
-              </IconButton>
-            </Tooltip>
-          ) : (
-            <Typography className="f-14" color="text.secondary">
-              -
-            </Typography>
-          ),
+        cell: ({ row }) => {
+          const files = filesOf(row.original);
+          if (files.length === 0) {
+            return (
+              <Typography className="f-14" color="text.secondary">
+                -
+              </Typography>
+            );
+          }
+          const images = files.filter((url) => !isPdfUrl(url));
+          const visible =
+            files.length > MAX_FILE_THUMBS
+              ? files.slice(0, MAX_FILE_THUMBS)
+              : files;
+          const hidden = files.slice(visible.length);
+          const firstHiddenImage = hidden.find((url) => !isPdfUrl(url));
+          const tileSx = {
+            width: 32,
+            height: 32,
+            p: 0,
+            borderRadius: 1,
+            overflow: "hidden",
+            border: "1px solid",
+            borderColor: "divider",
+            bgcolor: "#f5f5f5",
+            cursor: "pointer",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexShrink: 0,
+            "&:hover": { borderColor: "primary.main" },
+          };
+          return (
+            <Box
+              display="flex"
+              alignItems="center"
+              gap={0.5}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {visible.map((url, index) => {
+                const pdf = isPdfUrl(url);
+                return (
+                  <Tooltip
+                    key={`${url}-${index}`}
+                    title={`View file ${index + 1} of ${files.length}`}
+                  >
+                    <Box
+                      component="button"
+                      type="button"
+                      onClick={() => {
+                        if (pdf) {
+                          window.open(url, "_blank", "noopener,noreferrer");
+                          return;
+                        }
+                        setFilePreview({
+                          urls: images,
+                          index: images.indexOf(url),
+                        });
+                      }}
+                      sx={tileSx}
+                    >
+                      {pdf ? (
+                        <Typography
+                          fontSize={9}
+                          fontWeight={700}
+                          color="text.secondary"
+                        >
+                          PDF
+                        </Typography>
+                      ) : (
+                        <Box
+                          component="img"
+                          src={url}
+                          alt={`File ${index + 1}`}
+                          loading="lazy"
+                          sx={{
+                            width: "100%",
+                            height: "100%",
+                            objectFit: "cover",
+                          }}
+                        />
+                      )}
+                    </Box>
+                  </Tooltip>
+                );
+              })}
+              {hidden.length > 0 && (
+                <Tooltip
+                  title={`${hidden.length} more file${hidden.length === 1 ? "" : "s"}`}
+                >
+                  <Box
+                    component="button"
+                    type="button"
+                    onClick={() => {
+                      // the hidden images in the lightbox; only PDFs left: the order lists them all
+                      if (firstHiddenImage) {
+                        setFilePreview({
+                          urls: images,
+                          index: images.indexOf(firstHiddenImage),
+                        });
+                      } else {
+                        setSelectedOrder(row.original);
+                      }
+                    }}
+                    sx={{ ...tileSx, bgcolor: "primary.light" }}
+                  >
+                    <Typography
+                      fontSize={12}
+                      fontWeight={700}
+                      color="primary.main"
+                    >
+                      +{hidden.length}
+                    </Typography>
+                  </Box>
+                </Tooltip>
+              )}
+            </Box>
+          );
+        },
       }),
     ],
     [],
@@ -715,6 +831,17 @@ const InternalOrders = ({ projectId }: { projectId: number }) => {
       </Dialog>
 
       <TablePaginationFooter table={table} totalRows={totalRows} />
+
+      <AttachmentLightbox
+        open={!!filePreview}
+        index={Math.max(0, filePreview?.index ?? 0)}
+        slides={(filePreview?.urls || []).map((url, i) => ({
+          src: url,
+          alt: `File ${i + 1}`,
+          downloadFilename: url.split("?")[0].split("/").pop() || "file.jpg",
+        }))}
+        onClose={() => setFilePreview(null)}
+      />
     </Box>
   );
 };

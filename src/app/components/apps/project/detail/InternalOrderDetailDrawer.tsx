@@ -47,6 +47,8 @@ export type InternalOrderDetail = {
   ordered_by_image?: string | null;
   type_key?: string | null;
   file?: string | null;
+  // collect receipts: every file (`file` is the first one)
+  files?: string[];
   status_text?: string | null;
   status_color?: string | null;
   items?: OrderItem[];
@@ -205,7 +207,7 @@ export default function InternalOrderDetailDrawer({
 
               {String(order.type_key || order.type || "").toLowerCase() ===
                 "collect" &&
-                order.file && (
+                (order.files?.length || order.file) && (
                   <Box mt={2} mb={2}>
                     <Typography
                       fontSize={11}
@@ -214,27 +216,62 @@ export default function InternalOrderDetailDrawer({
                       textTransform="uppercase"
                       mb={1}
                     >
-                      Attachment
+                      {(order.files?.length || 1) > 1
+                        ? `Attachments (${order.files?.length})`
+                        : "Attachment"}
                     </Typography>
-                    <Box
-                      component="a"
-                      href={order.file}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      sx={{ display: "inline-block" }}
-                    >
-                      <Box
-                        component="img"
-                        src={order.file}
-                        alt="Collect attachment"
-                        sx={{
-                          width: { xs: "100%", sm: 220 },
-                          maxHeight: 180,
-                          objectFit: "cover",
-                          borderRadius: 2,
-                          border: "1px solid #e5e7eb",
-                        }}
-                      />
+                    <Box display="flex" flexWrap="wrap" gap={1.5}>
+                      {(order.files?.length
+                        ? order.files
+                        : [order.file as string]
+                      ).map((url, index) => {
+                        const isPdf = url
+                          .split("?")[0]
+                          .toLowerCase()
+                          .endsWith(".pdf");
+                        return (
+                          <Box
+                            key={`${url}-${index}`}
+                            component="a"
+                            href={url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            sx={{ display: "inline-block" }}
+                          >
+                            {isPdf ? (
+                              <Box
+                                sx={{
+                                  width: 140,
+                                  height: 120,
+                                  borderRadius: 2,
+                                  border: "1px solid #e5e7eb",
+                                  bgcolor: "#f5f5f5",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  fontWeight: 600,
+                                  color: "text.secondary",
+                                }}
+                              >
+                                PDF
+                              </Box>
+                            ) : (
+                              <Box
+                                component="img"
+                                src={url}
+                                alt={`Collect attachment ${index + 1}`}
+                                sx={{
+                                  width: { xs: "100%", sm: 140 },
+                                  height: 120,
+                                  objectFit: "cover",
+                                  borderRadius: 2,
+                                  border: "1px solid #e5e7eb",
+                                }}
+                              />
+                            )}
+                          </Box>
+                        );
+                      })}
                     </Box>
                   </Box>
                 )}
