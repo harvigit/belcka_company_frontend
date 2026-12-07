@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Autocomplete,
   Box,
@@ -555,14 +555,19 @@ const QsPricing: React.FC<{ surveyId: number; ins: InspectionData | null; onChan
   const [open, setOpen] = useState<number | null>(null);
   const [ask, setAsk] = useState<"rework" | "reopen" | "approve" | null>(null);
   const [busy, setBusy] = useState(false);
+  // lines being saved: only that line's buttons wait, the other lines stay usable
+  const [saving, setSaving] = useState<Set<number>>(new Set());
+  const loadSeq = useRef(0);
   // VAT switch: moves at once; the totals follow when the QS data reloads
   const [vatNow, setVat] = useInstantToggle(!!d?.totals.vat_on, (vat) => run(() => api.put(`survey-qs/${surveyId}/vat`, { vat }), "Could not change VAT.", { quiet: true, survey: true }));
   const [issueDocs, setIssueDocs] = useState(true);
 
   const load = useCallback(async () => {
+    // several lines can be saved at once: only the newest load is shown, so an older answer never undoes a newer one
+    const seq = ++loadSeq.current;
     try {
       const res = await api.get(`survey-qs/${surveyId}`);
-      setD(res.data.data);
+      if (seq === loadSeq.current) setD(res.data.data);
     } catch (e) {
       setFailed(true);
       toast.error(apiMessage(e, "Could not load the QS pricing."));
@@ -589,8 +594,26 @@ const QsPricing: React.FC<{ surveyId: number; ins: InspectionData | null; onChan
       return false;
     }
   };
-  const saveLine = (itemId: number, body: Record<string, unknown>, quiet = false) =>
-    run(() => api.put(`survey-qs/${surveyId}/lines/${itemId}`, body), "Could not save the line.", { quiet });
+  // one line (Approve, Undo, a field in the popup): only this line waits, not the whole table
+  const saveLine = async (itemId: number, body: Record<string, unknown>, quiet = false) => {
+    setSaving((x) => new Set(x).add(itemId));
+    try {
+      const res = await api.put(`survey-qs/${surveyId}/lines/${itemId}`, body);
+      if (!quiet) toast.success(res.data.message);
+      await load();
+      return true;
+    } catch (e) {
+      toast.error(apiMessage(e, "Could not save the line."));
+      await load();
+      return false;
+    } finally {
+      setSaving((x) => {
+        const n = new Set(x);
+        n.delete(itemId);
+        return n;
+      });
+    }
+  };
 
   const shown = useMemo(() => (d ? d.lines.filter(match[filter]) : []), [d, filter]);
   // picked lines that can still be approved together
@@ -960,15 +983,22 @@ const QsPricing: React.FC<{ surveyId: number; ins: InspectionData | null; onChan
                               )}
                               {!ro &&
                                 (l.status !== "pending" ? (
-                                  <Button size="small" color="inherit" disabled={busy} onClick={() => saveLine(l.item_id, { status: "pending" })}>
-                                    Undo
+                                  <Button size="small" color="inherit" disabled={busy || saving.has(l.item_id)} onClick={() => saveLine(l.item_id, { status: "pending" })}>
+                                    {saving.has(l.item_id) ? <CircularProgress size={14} color="inherit" /> : "Undo"}
                                   </Button>
                                 ) : nr ? (
                                   <Button size="small" variant="outlined" color="warning" onClick={() => setOpen(l.item_id)}>
                                     Add rate
                                   </Button>
                                 ) : (
-                                  <Button size="small" variant="contained" color="success" startIcon={<IconCheck size={14} />} disabled={busy} onClick={() => saveLine(l.item_id, { status: "approved" })}>
+                                  <Button
+                                    size="small"
+                                    variant="contained"
+                                    color="success"
+                                    startIcon={saving.has(l.item_id) ? <CircularProgress size={14} color="inherit" /> : <IconCheck size={14} />}
+                                    disabled={busy || saving.has(l.item_id)}
+                                    onClick={() => saveLine(l.item_id, { status: "approved" })}
+                                  >
                                     Approve
                                   </Button>
                                 ))}
@@ -1012,7 +1042,7 @@ const QsPricing: React.FC<{ surveyId: number; ins: InspectionData | null; onChan
         Rates come from NHF rates (newest effective date wins) or the template; amounts include the {d.uplift_percent}% project uplift and are rounded to 2 decimals per line.
       </Typography>
 
-      <LineDialog d={d} itemId={open} ro={ro} busy={busy} onStep={setOpen} onClose={() => setOpen(null)} onSave={saveLine} />
+      <LineDialog d={d} itemId={open} ro={ro} busy={busy || (open !== null && saving.has(open))} onStep={setOpen} onClose={() => setOpen(null)} onSave={saveLine} />
 
       <NoteDialog
         open={ask === "rework"}

@@ -48,11 +48,48 @@ interface CollectAddEditProps {
   onSuccess: (savedId: number, isUpdate: boolean) => void;
 }
 
-type GalleryImage = {
+// Same limit as the backend (MAX_COLLECT_ATTACHMENTS).
+const MAX_ATTACHMENTS = 10;
+
+// A receipt file picked in this drawer, not saved yet.
+type PendingFile = {
+  key: string;
+  file: File;
   src: string;
-  isExisting?: boolean;
-  type?: string;
+  isPdf: boolean;
 };
+
+// A receipt file already saved on the collect (detail `attachments`).
+type SavedAttachment = {
+  id: number | null;
+  url: string;
+  thumb_url?: string | null;
+  is_pdf: boolean;
+  original_name?: string | null;
+};
+
+type SavedTotals = {
+  inc_tax: any;
+  excl_tax: any;
+  invoice_number: string | null;
+};
+
+const toAmount = (value: any): number | null => {
+  if (value === "" || value == null) return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+};
+
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+const sameInvoice = (a?: string | null, b?: string | null) => {
+  const clean = (v?: string | null) =>
+    String(v || "").replace(/\s+/g, "").toLowerCase();
+  return !!clean(a) && clean(a) === clean(b);
+};
+
+const isPdfFile = (file: File) =>
+  file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
 
 const parseDateForInput = (dateStr?: string | null) => {
   if (!dateStr || dateStr === "-") return "";
@@ -127,12 +164,16 @@ const collectItemsSum = (rows: any[]) =>
     return sum + line;
   }, 0);
 
-const RECEIPT_MAX_EDGE = 1600;
-const RECEIPT_JPEG_QUALITY = 0.72;
+// The scan reads receipt text from the photo: a long receipt needs the full phone resolution
+// (shrunk to 1600px its text was a few pixels high and came back as noise). Only very large
+// files are re-encoded, to keep uploads small.
+const RECEIPT_MAX_EDGE = 4096;
+const RECEIPT_JPEG_QUALITY = 0.88;
+const RECEIPT_KEEP_UNDER_BYTES = 4 * 1024 * 1024;
 
 async function prepareReceiptFile(file: File): Promise<File> {
   if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
-  if (file.size < 350 * 1024) return file;
+  if (file.size < RECEIPT_KEEP_UNDER_BYTES) return file;
 
   try {
     const bitmap = await createImageBitmap(file);
@@ -177,6 +218,74 @@ const mapCollectItem = (row: any) => ({
     lineTotal(row.qty, row.unit_price ?? row.price),
 });
 
+const TILE_SIZE = 96;
+
+const AttachmentTile: React.FC<{
+  src: string;
+  isPdf: boolean;
+  label: string;
+  isNew?: boolean;
+  onOpen: () => void;
+  onRemove?: () => void;
+}> = ({ src, isPdf, label, isNew, onOpen, onRemove }) => (
+  <Box
+    title={label}
+    onClick={onOpen}
+    sx={{
+      position: "relative",
+      width: TILE_SIZE,
+      height: TILE_SIZE,
+      borderRadius: 2,
+      overflow: "hidden",
+      border: "1px solid",
+      borderColor: isNew ? "primary.light" : "divider",
+      cursor: "pointer",
+      bgcolor: "#f5f5f5",
+    }}
+  >
+    {isPdf ? (
+      <Box
+        display="flex"
+        alignItems="center"
+        justifyContent="center"
+        height="100%"
+      >
+        <Typography variant="body2" fontWeight={600} color="textSecondary">
+          PDF
+        </Typography>
+      </Box>
+    ) : (
+      <Image
+        src={src}
+        alt={label}
+        fill
+        unoptimized
+        style={{ objectFit: "cover" }}
+      />
+    )}
+    {onRemove && (
+      <IconButton
+        color="error"
+        size="small"
+        sx={{
+          position: "absolute",
+          top: 4,
+          right: 4,
+          p: 0.5,
+          backgroundColor: "#fff",
+          "&:hover": { backgroundColor: "#fff", color: "red" },
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+      >
+        <IconTrash size={14} />
+      </IconButton>
+    )}
+  </Box>
+);
+
 const CollectAddEdit: React.FC<CollectAddEditProps> = ({
   open,
   companyId,
@@ -213,32 +322,34 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
     [addresses, formData.address_id],
   );
 
-  const [file, setFile] = useState<File | null>(null);
-  const [filePreview, setFilePreview] = useState<GalleryImage | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
+  const [savedAttachments, setSavedAttachments] = useState<SavedAttachment[]>(
+    [],
+  );
+  const [removedAttachmentIds, setRemovedAttachmentIds] = useState<number[]>(
+    [],
+  );
 
   const [isSaving, setIsSaving] = useState(false);
   const [fetching, setFetching] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [scannedData, setScannedData] = useState<any>(null);
   const [items, setItems] = useState<any[]>([]);
   const scanRequestId = useRef(0);
-  const previewUrlRef = useRef<string | null>(null);
+  const pendingFilesRef = useRef<PendingFile[]>([]);
+  // Saved totals of the collect being edited; null when adding.
+  const savedTotalsRef = useRef<SavedTotals | null>(null);
 
-  const clearLocalPreview = () => {
-    if (previewUrlRef.current) {
-      URL.revokeObjectURL(previewUrlRef.current);
-      previewUrlRef.current = null;
-    }
+  const attachmentCount = savedAttachments.length + pendingFiles.length;
+
+  const setPending = (next: PendingFile[]) => {
+    pendingFilesRef.current = next;
+    setPendingFiles(next);
   };
 
-  const showLocalPreview = (selectedFile: File) => {
-    clearLocalPreview();
-    const src = URL.createObjectURL(selectedFile);
-    previewUrlRef.current = src;
-    setFilePreview({
-      src,
-      isExisting: false,
-      type: selectedFile.type,
-    });
+  const clearPendingFiles = () => {
+    pendingFilesRef.current.forEach((p) => URL.revokeObjectURL(p.src));
+    setPending([]);
   };
 
   useEffect(() => {
@@ -265,15 +376,18 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
         receipt_date: null,
         invoice_number: null,
       });
-      clearLocalPreview();
-      setFile(null);
-      setFilePreview(null);
+      scanRequestId.current += 1;
+      clearPendingFiles();
+      setSavedAttachments([]);
+      setRemovedAttachmentIds([]);
+      savedTotalsRef.current = null;
+      setScanning(false);
       setScannedData(null);
       setItems([]);
     }
   }, [open, isEdit, collectId]);
 
-  useEffect(() => () => clearLocalPreview(), []);
+  useEffect(() => () => clearPendingFiles(), []);
 
   const fetchResources = async () => {
     try {
@@ -326,19 +440,29 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
         } else {
           setItems([]);
         }
-        clearLocalPreview();
-        if (item.image) {
-          setFilePreview({
-            src: item.image,
-            isExisting: true,
-            type: item.image.toLowerCase().endsWith(".pdf")
-              ? "application/pdf"
-              : "image/jpeg",
-          });
-        } else {
-          setFilePreview(null);
-        }
-        setFile(null);
+        scanRequestId.current += 1;
+        clearPendingFiles();
+        setSavedAttachments(
+          Array.isArray(item.attachments)
+            ? item.attachments
+            : item.image
+              ? [
+                  {
+                    id: null,
+                    url: item.image,
+                    thumb_url: item.thumb_image,
+                    is_pdf: item.image.toLowerCase().endsWith(".pdf"),
+                  },
+                ]
+              : [],
+        );
+        setRemovedAttachmentIds([]);
+        savedTotalsRef.current = {
+          inc_tax: item.inc_tax,
+          excl_tax: item.excl_tax,
+          invoice_number: item.invoice_number || null,
+        };
+        setScanning(false);
         setScannedData(null);
       }
     } catch (err) {
@@ -349,86 +473,161 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
     }
   };
 
+  // Scan result of the new files: its items replace the earlier scan's items,
+  // its totals add to the saved collect's (or are the totals when adding).
+  const applyScan = (data: any) => {
+    setScannedData(data);
+    const scanItems = (data.items || [])
+      .map(mapCollectItem)
+      .filter((row: any) => !isBlankCollectItem(row))
+      .map((row: any) => ({ ...row, fromScan: true }));
+    setItems((prev) => [...prev.filter((it) => !it.fromScan), ...scanItems]);
+
+    const saved = savedTotalsRef.current;
+    const onSameReceipt = sameInvoice(saved?.invoice_number, data.invoice_number);
+    const combine = (savedValue: any, scannedValue: any) => {
+      const scanned = toAmount(scannedValue);
+      if (scanned == null) return null;
+      const savedAmount = toAmount(savedValue);
+      if (savedAmount == null) return scanned;
+      return onSameReceipt
+        ? Math.max(savedAmount, scanned)
+        : round2(savedAmount + scanned);
+    };
+    const scannedDate = parseDateForInput(data.date);
+
+    setFormData((prev) => ({
+      ...prev,
+      inc_tax: combine(saved?.inc_tax, data.inc_tax) ?? prev.inc_tax,
+      excl_tax: combine(saved?.excl_tax, data.excl_tax) ?? prev.excl_tax,
+      invoice_number: saved
+        ? prev.invoice_number || data.invoice_number || prev.invoice_number
+        : (data.invoice_number ?? prev.invoice_number),
+      receipt_date: saved
+        ? prev.receipt_date || scannedDate || prev.receipt_date
+        : scannedDate || prev.receipt_date,
+    }));
+
+    const { supplier, supplier_id } = data;
+    if (supplier_id) {
+      setFormData((prev) => ({ ...prev, supplier_id }));
+    } else if (supplier) {
+      const lowerSupplier = supplier.toLowerCase();
+      const match = suppliers.find((s) => {
+        const sName = s.name.toLowerCase();
+        return sName.includes(lowerSupplier) || lowerSupplier.includes(sName);
+      });
+      if (match) {
+        setFormData((prev) =>
+          prev.supplier_id ? prev : { ...prev, supplier_id: match.id },
+        );
+      }
+    }
+  };
+
+  // Reads all new files together, so pages of one receipt are counted once.
+  const scanFiles = async (files: File[]) => {
+    const requestId = ++scanRequestId.current;
+    if (files.length === 0) {
+      setScanning(false);
+      setScannedData(null);
+      setItems((prev) => prev.filter((it) => !it.fromScan));
+      return;
+    }
+
+    setScanning(true);
+    const toastId = toast.loading(
+      files.length > 1
+        ? `Scanning ${files.length} documents...`
+        : "Scanning document...",
+    );
+    try {
+      const fd = new FormData();
+      files.forEach((f) => fd.append("files", f));
+      if (companyId) {
+        fd.append("company_id", String(companyId));
+      }
+      const res = await api.post("po-collect/ocr-scan", fd);
+
+      if (requestId !== scanRequestId.current) {
+        toast.dismiss(toastId);
+        return;
+      }
+
+      if (res.data) {
+        toast.success(
+          files.length > 1
+            ? "Documents scanned successfully"
+            : "Document scanned successfully",
+          { id: toastId },
+        );
+        applyScan(res.data);
+      } else {
+        toast.dismiss(toastId);
+      }
+    } catch (e) {
+      toast.dismiss(toastId);
+      if (requestId !== scanRequestId.current) return;
+      console.error("OCR Scan failed", e);
+    } finally {
+      if (requestId === scanRequestId.current) setScanning(false);
+    }
+  };
+
   const { getRootProps, getInputProps } = useDropzone({
     accept: { "image/*": [], "application/pdf": [".pdf"] },
-    maxFiles: 1,
+    multiple: true,
+    disabled: isSaving,
     onDrop: async (files) => {
-      if (files && files.length > 0) {
-        const requestId = ++scanRequestId.current;
-        const selectedFile = await prepareReceiptFile(files[0]);
-        if (requestId !== scanRequestId.current) return;
-
-        setFile(selectedFile);
-        showLocalPreview(selectedFile);
-
-        const toastId = toast.loading("Scanning document...");
-        try {
-          const fd = new FormData();
-          fd.append("file_name", selectedFile);
-          if (companyId) {
-            fd.append("company_id", String(companyId));
-          }
-          const res = await api.post("po-collect/ocr-scan", fd);
-
-          if (requestId !== scanRequestId.current) {
-            toast.dismiss(toastId);
-            return;
-          }
-
-          if (res.data) {
-            toast.success("Document scanned successfully", { id: toastId });
-            setScannedData(res.data);
-            if (res.data.items) {
-              setItems(
-                res.data.items
-                  .map(mapCollectItem)
-                  .filter((row: any) => !isBlankCollectItem(row)),
-              );
-            }
-
-            if (
-              res.data.inc_tax !== undefined ||
-              res.data.excl_tax !== undefined ||
-              res.data.date !== undefined
-            ) {
-              setFormData((prev) => ({
-                ...prev,
-                inc_tax: res.data.inc_tax ?? prev.inc_tax,
-                excl_tax: res.data.excl_tax ?? prev.excl_tax,
-                invoice_number: res.data.invoice_number ?? prev.invoice_number,
-                receipt_date:
-                  parseDateForInput(res.data.date) || prev.receipt_date,
-              }));
-            }
-
-            const { supplier, supplier_id } = res.data;
-            if (supplier_id) {
-              setFormData((prev) => ({ ...prev, supplier_id }));
-            } else if (supplier) {
-              const lowerSupplier = supplier.toLowerCase();
-              const match = suppliers.find((s) => {
-                const sName = s.name.toLowerCase();
-                return (
-                  sName.includes(lowerSupplier) || lowerSupplier.includes(sName)
-                );
-              });
-              if (match) {
-                setFormData((prev) =>
-                  prev.supplier_id ? prev : { ...prev, supplier_id: match.id },
-                );
-              }
-            }
-          } else {
-            toast.dismiss(toastId);
-          }
-        } catch (e) {
-          if (requestId !== scanRequestId.current) return;
-          toast.dismiss(toastId);
-          console.error("OCR Scan failed", e);
-        }
+      if (!files || files.length === 0) return;
+      const freeSlots =
+        MAX_ATTACHMENTS -
+        savedAttachments.length -
+        pendingFilesRef.current.length;
+      if (freeSlots <= 0) {
+        toast.error(`You can add up to ${MAX_ATTACHMENTS} files`);
+        return;
       }
+      if (files.length > freeSlots) {
+        toast.error(
+          `Only ${freeSlots} more file${freeSlots === 1 ? "" : "s"} can be added (max ${MAX_ATTACHMENTS})`,
+        );
+      }
+
+      const prepared = await Promise.all(
+        files.slice(0, freeSlots).map(prepareReceiptFile),
+      );
+      const added: PendingFile[] = prepared.map((f, index) => ({
+        key: `${Date.now()}-${index}-${f.name}`,
+        file: f,
+        src: URL.createObjectURL(f),
+        isPdf: isPdfFile(f),
+      }));
+      const next = [...pendingFilesRef.current, ...added];
+      setPending(next);
+      await scanFiles(next.map((p) => p.file));
     },
   });
+
+  const removePendingFile = (key: string) => {
+    const target = pendingFilesRef.current.find((p) => p.key === key);
+    if (target) URL.revokeObjectURL(target.src);
+    const next = pendingFilesRef.current.filter((p) => p.key !== key);
+    setPending(next);
+    void scanFiles(next.map((p) => p.file));
+  };
+
+  const removeSavedAttachment = (attachment: SavedAttachment) => {
+    if (attachment.id == null) return;
+    setSavedAttachments((prev) => prev.filter((a) => a.id !== attachment.id));
+    setRemovedAttachmentIds((prev) => [...prev, attachment.id as number]);
+  };
+
+  const vatAmount = (() => {
+    const inc = toAmount(formData.inc_tax);
+    const excl = toAmount(formData.excl_tax);
+    return inc != null && excl != null ? round2(inc - excl) : null;
+  })();
 
   const syncIncTaxFromItems = (nextItems: any[]) => {
     const sum = collectItemsSum(nextItems);
@@ -463,12 +662,12 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
       toast.error("Please select a project");
       return;
     }
-    if (!isEdit && !file) {
+    if (attachmentCount === 0) {
       toast.error("Receipt image is required");
       return;
     }
-    if (isEdit && !file && !filePreview) {
-      toast.error("Receipt image is required");
+    if (attachmentCount > MAX_ATTACHMENTS) {
+      toast.error(`You can add up to ${MAX_ATTACHMENTS} files`);
       return;
     }
 
@@ -481,11 +680,15 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
         payload.append(key, String(value));
       });
 
-      if (file) {
-        payload.append("file", file);
-      }
+      pendingFiles.forEach((p) => payload.append("files", p.file));
       if (isEdit && (formData.id || collectId)) {
         payload.set("id", String(formData.id || collectId));
+      }
+      if (isEdit && removedAttachmentIds.length > 0) {
+        payload.append(
+          "remove_attachment_ids",
+          JSON.stringify(removedAttachmentIds),
+        );
       }
 
       const filledItems = items.filter((it: any) => !isBlankCollectItem(it));
@@ -841,95 +1044,76 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
                   />
                 </Grid>
 
-                <Grid size={{ xs: 4 }}>
-                  <Typography variant="body2" gutterBottom mb={1}>
-                    File (Image / PDF)
-                  </Typography>
-                  <Box
-                    {...getRootProps()}
-                    sx={{
-                      width: "100%",
-                      minHeight: 140,
-                      border: "2px dashed",
-                      borderColor: "primary.main",
-                      borderRadius: 2,
-                      cursor: "pointer",
-                      p: 2,
-                      mb: 2,
-                    }}
-                  >
-                    <input {...getInputProps()} />
+                {vatAmount != null && (
+                  <Grid size={{ xs: 12 }} mt={-2}>
+                    <Typography variant="body2" color="textSecondary">
+                      VAT: £{vatAmount.toFixed(2)}
+                    </Typography>
+                  </Grid>
+                )}
 
-                    {filePreview ? (
+                <Grid size={{ xs: 12 }}>
+                  <Typography variant="body2" gutterBottom mb={1}>
+                    Files (Image / PDF) · {attachmentCount}/{MAX_ATTACHMENTS}
+                  </Typography>
+                  <Box display="flex" flexWrap="wrap" gap={1.5} mb={2}>
+                    {savedAttachments.map((attachment, index) => (
+                      <AttachmentTile
+                        key={`saved-${attachment.id ?? index}`}
+                        src={attachment.thumb_url || attachment.url}
+                        isPdf={attachment.is_pdf}
+                        label={attachment.original_name || `File ${index + 1}`}
+                        onOpen={() =>
+                          window.open(attachment.url, "_blank", "noopener")
+                        }
+                        onRemove={
+                          attachment.id != null && !isSaving
+                            ? () => removeSavedAttachment(attachment)
+                            : undefined
+                        }
+                      />
+                    ))}
+                    {pendingFiles.map((pending) => (
+                      <AttachmentTile
+                        key={pending.key}
+                        src={pending.src}
+                        isPdf={pending.isPdf}
+                        label={pending.file.name}
+                        isNew
+                        onOpen={() =>
+                          window.open(pending.src, "_blank", "noopener")
+                        }
+                        onRemove={
+                          isSaving
+                            ? undefined
+                            : () => removePendingFile(pending.key)
+                        }
+                      />
+                    ))}
+                    {attachmentCount < MAX_ATTACHMENTS && (
                       <Box
+                        {...getRootProps()}
                         sx={{
-                          position: "relative",
-                          width: 120,
-                          height: 120,
-                          overflow: "hidden",
-                          borderRadius: 1,
-                        }}
-                      >
-                        {filePreview.type === "application/pdf" ||
-                        filePreview.src?.toLowerCase().endsWith(".pdf") ? (
-                          <Box
-                            display="flex"
-                            alignItems="center"
-                            justifyContent="center"
-                            height="100%"
-                            bgcolor="#f5f5f5"
-                          >
-                            <Typography
-                              variant="body2"
-                              fontWeight={600}
-                              color="textSecondary"
-                            >
-                              PDF
-                            </Typography>
-                          </Box>
-                        ) : (
-                          <Image
-                            src={filePreview.src}
-                            alt="Preview"
-                            fill
-                            style={{ objectFit: "cover" }}
-                          />
-                        )}
-                        <IconButton
-                          color="error"
-                          size="small"
-                          sx={{
-                            position: "absolute",
-                            top: 4,
-                            right: 4,
-                            backgroundColor: "#fff",
-                            "&:hover": {
-                              backgroundColor: "#fff",
-                              color: "red",
-                            },
-                          }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            scanRequestId.current += 1;
-                            clearLocalPreview();
-                            setFile(null);
-                            setFilePreview(null);
-                          }}
-                        >
-                          <IconTrash size={16} />
-                        </IconButton>
-                      </Box>
-                    ) : (
-                      <Box
-                        sx={{
-                          height: 140,
+                          width: TILE_SIZE,
+                          height: TILE_SIZE,
+                          border: "2px dashed",
+                          borderColor: "primary.main",
+                          borderRadius: 2,
+                          cursor: "pointer",
                           display: "flex",
+                          flexDirection: "column",
                           alignItems: "center",
                           justifyContent: "center",
+                          textAlign: "center",
+                          p: 1,
                         }}
                       >
-                        <Typography variant="body2" color="textSecondary">
-                          Click or Drag to upload image/pdf
+                        <input {...getInputProps()} />
+                        <IconPlus size={22} />
+                        <Typography variant="caption" color="textSecondary">
+                          {attachmentCount === 0
+                            ? "Click or drag images/PDFs"
+                            : "Add more"}
                         </Typography>
                       </Box>
                     )}
@@ -973,6 +1157,35 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
                     <strong>Amount:</strong> {scannedData.amount}
                   </Typography>
                 )}
+                {scannedData?.vat != null && (
+                  <Typography variant="body2">
+                    <strong>VAT:</strong> {Number(scannedData.vat).toFixed(2)}
+                  </Typography>
+                )}
+                {Array.isArray(scannedData?.attachments) &&
+                  scannedData.attachments.length > 1 && (
+                    <Box mt={0.5}>
+                      {scannedData.attachments.map((a: any) => (
+                        <Typography
+                          key={a.index}
+                          variant="caption"
+                          color="textSecondary"
+                          display="block"
+                        >
+                          {a.original_name || `File ${a.index + 1}`}:{" "}
+                          {[
+                            a.invoice_number && `#${a.invoice_number}`,
+                            a.inc_tax != null &&
+                              `incl. ${Number(a.inc_tax).toFixed(2)}`,
+                            a.vat != null && `VAT ${Number(a.vat).toFixed(2)}`,
+                            `${a.items?.length || 0} item(s)`,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </Typography>
+                      ))}
+                    </Box>
+                  )}
                 {scannedData?.date && (
                   <Typography variant="body2">
                     <strong>Date:</strong> {scannedData.date}
@@ -1111,10 +1324,12 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
                 variant="contained"
                 size="large"
                 type="submit"
-                disabled={isSaving || fetching}
+                disabled={isSaving || fetching || scanning}
                 sx={{ borderRadius: 3, minWidth: 120 }}
               >
-                {isSaving
+                {scanning && !isSaving
+                  ? "Scanning..."
+                  : isSaving
                   ? isEdit
                     ? "Updating..."
                     : "Saving..."
