@@ -37,6 +37,7 @@ import BillingInfo from "../../user-profile-setting/billing-info";
 import { useSession } from "next-auth/react";
 import { User } from "next-auth";
 import PhoneInput from "react-phone-input-2";
+import { getPhoneError } from "@/utils/phone";
 import "react-phone-input-2/lib/material.css";
 import Notifications from "../../user-profile-setting/notifications";
 import toast from "react-hot-toast";
@@ -273,18 +274,25 @@ const TablePagination = () => {
       setIsAdmin(!!res.data.is_admin);
       setUserPermissionType(res.data.permission_user_type || "");
 
-      const ext = data?.extension || "";
-      const number = data?.phone || "";
+      // first_name, last_name, email and phone show the billing ones when the user has billing
+      // info; the form edits the user's own (user_* fields), so billing values never get saved
+      // over them (users.phone is the login number).
       const userInfo = data;
+      const ownValue = (key: "first_name" | "last_name" | "email" | "phone") =>
+        (userInfo?.[`user_${key}`] !== undefined
+          ? userInfo[`user_${key}`]
+          : userInfo?.[key]) || "";
+      const ext = userInfo?.extension || "";
+      const number = ownValue("phone");
       setOriginalPhone({
-        phone: userInfo.phone || "",
-        extension: userInfo.extension || "",
+        phone: number,
+        extension: ext,
       });
 
       const nextFormData = {
-        first_name: userInfo.first_name || "",
-        last_name: userInfo.last_name || "",
-        email: userInfo.email || "",
+        first_name: ownValue("first_name"),
+        last_name: ownValue("last_name"),
+        email: ownValue("email"),
         extension: ext,
         phone: number,
         user_code: userInfo.user_code || "",
@@ -348,14 +356,15 @@ const TablePagination = () => {
         ? dayjs(formData.date_of_birth, "YYYY-MM-DD").format("DD/MM/YYYY")
         : formData.date_of_birth,
     };
-    // With billing info the API shows billing name/email/phone; never write those back to the user.
-    // if (billingDetails) {
-    //   delete payload.first_name;
-    //   delete payload.last_name;
-    //   delete payload.email;
-    //   delete payload.phone;
-    //   delete payload.extension;
-    // }
+    // With billing info these fields show the billing values and are read only: leave the
+    // user's own name, email and login phone as they are.
+    if (billingDetails) {
+      delete payload.first_name;
+      delete payload.last_name;
+      delete payload.email;
+      delete payload.phone;
+      delete payload.extension;
+    }
     const res = await api.post("user/update-profile", payload);
 
     if (res.data.IsSuccess) {
@@ -403,6 +412,11 @@ const TablePagination = () => {
     try {
       if (!phoneChanged) {
         await updateProfile();
+        return;
+      }
+      const phoneError = getPhoneError(formData.phone, formData.extension);
+      if (phoneError) {
+        toast.error(phoneError);
         return;
       }
       setIsPhoneUpdate(true);

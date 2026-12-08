@@ -19,6 +19,7 @@ import {
 import api from "@/utils/axios";
 import toast from "react-hot-toast";
 import PhoneInput from "react-phone-input-2";
+import { getPhoneError } from "@/utils/phone";
 import { useSession } from "next-auth/react";
 import { User } from "next-auth";
 import {
@@ -223,6 +224,12 @@ const BillingInfo: React.FC<ProjectListingProps> = ({
   /*  Submit billing info */
   const handleSubmit = useCallback(async () => {
     if (!billingInfo || !userId || !companyId) return;
+
+    const phoneError = getPhoneError(billingInfo.phone, billingInfo.extension);
+    if (phoneError) {
+      toast.error(phoneError);
+      return;
+    }
 
     const { account_id: _accountId, ...billingFields } = billingInfo;
     const payload = { ...billingFields, user_id: userId, company_id: companyId };
@@ -888,6 +895,14 @@ const BillingInfo: React.FC<ProjectListingProps> = ({
             value={phone}
             disabled={isDisabledField("phone")}
             onChange={handlePhoneInputChange}
+            isValid={(value: string, country: any) =>
+              !value || value === country?.dialCode
+                ? true
+                : getPhoneError(
+                  value.replace(new RegExp(`^${country?.dialCode ?? ""}`), ""),
+                  country?.dialCode,
+                ) ?? true
+            }
             inputStyle={{
               width: "100%",
               borderColor: "#c0d1dc9c",
