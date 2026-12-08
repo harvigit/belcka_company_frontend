@@ -310,9 +310,6 @@ const VehicleList: React.FC = () => {
 
     const editor = useVehicleEditor({
         vehicles,
-        drivers,
-        busyDriverIds,
-        onOpen: loadDrivers,
         onSaved: () => refresh(true),
     });
     const {openCreate, openEdit} = editor;
@@ -601,13 +598,7 @@ const VehicleList: React.FC = () => {
         }
         try {
             // the rows on screen, in the table's order (tile filters and sorting run here)
-            await downloadVehicleList({
-                ids: list.map((v) => v.id),
-                status: isArchiveView ? 'archived' : 'current',
-                from: range.from,
-                to: range.to,
-                periodName: range.name,
-            });
+            await downloadVehicleList(list.map((v) => v.id));
         } catch (e: any) {
             toast.error(e?.response?.data?.message || 'Export failed. Please try again.');
             return;

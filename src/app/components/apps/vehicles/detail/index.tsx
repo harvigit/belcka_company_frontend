@@ -132,9 +132,6 @@ const VehicleDetail: React.FC<{vehicleId: number}> = ({vehicleId}) => {
 
     const editor = useVehicleEditor({
         vehicles: vehicle ? [vehicle] : [],
-        drivers,
-        busyDriverIds,
-        onOpen: loadDrivers,
         onSaved: () => refresh(true),
     });
 

@@ -5,15 +5,7 @@ import {Alert, Box, MenuItem, Stack, ToggleButton, ToggleButtonGroup, Typography
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
 import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
-import {
-    DriverOption,
-    FLEET_TYPES,
-    FUEL_TYPES,
-    normaliseRegistration,
-    VEHICLE_STATUSES,
-    VehicleForm,
-    VehicleFormErrors,
-} from '../lib/types';
+import {normaliseRegistration, VehicleForm, VehicleFormErrors, VehicleFormOptions} from '../lib/types';
 import {DriverPicker, SELECT_MENU_PROPS, SelectPlaceholder} from '.';
 import DateInput from './date-input';
 
@@ -24,7 +16,8 @@ interface VehicleDrawerProps {
     setFormData: React.Dispatch<React.SetStateAction<VehicleForm>>;
     onSubmit: (e: React.FormEvent) => void;
     isSaving: boolean;
-    drivers: DriverOption[];
+    // vehicles/form-options/get: types, fuel types, statuses and drivers
+    options: VehicleFormOptions;
     busyDriverIds: Map<number, string>;
     errors: VehicleFormErrors;
 }
@@ -42,7 +35,7 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
     setFormData,
     onSubmit,
     isSaving,
-    drivers,
+    options,
     busyDriverIds,
     errors,
 }) => {
@@ -52,9 +45,9 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
     const isPrivate = formData.type === 'private';
     // the company's types (Settings)
     const typeHint =
-        FLEET_TYPES.find((t) => t.id === formData.type_id)?.hint ||
-        (FLEET_TYPES.length ? undefined : 'Add vehicle types in Settings.');
-    const statusHint = VEHICLE_STATUSES.find((s) => s.value === formData.status)?.hint;
+        options.types.find((t) => t.id === formData.type_id)?.hint ||
+        (options.types.length ? undefined : 'Add vehicle types in Settings.');
+    const statusHint = options.statuses.find((s) => s.value === formData.status)?.hint;
     const inService = formData.status === 'in_service' && !isPrivate;
 
     // Optional dates. Past dates are allowed (shown overdue) but flagged in case of a typo.
@@ -130,7 +123,7 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
                     size="small"
                     value={formData.type_id ?? ''}
                     onChange={(e: any) => {
-                        const t = FLEET_TYPES.find((x) => x.id === Number(e.target.value));
+                        const t = options.types.find((x) => x.id === Number(e.target.value));
                         // the type says if it is a private car (only the MOT, the owner drives it)
                         setFormData((prev) => ({
                             ...prev,
@@ -147,7 +140,7 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
                                 v === '' ? (
                                     <SelectPlaceholder text="Select type" />
                                 ) : (
-                                    FLEET_TYPES.find((t) => t.id === Number(v))?.name
+                                    options.types.find((t) => t.id === Number(v))?.name
                                 ),
                         },
                     }}
@@ -155,7 +148,7 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
                     <MenuItem value="">
                         <Typography color="textSecondary">No type</Typography>
                     </MenuItem>
-                    {FLEET_TYPES.map((t) => (
+                    {options.types.map((t) => (
                         <MenuItem key={t.id} value={t.id}>
                             {t.name}
                         </MenuItem>
@@ -174,7 +167,7 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
                             fullWidth
                             size="small"
                         >
-                            {FUEL_TYPES.map((f) => (
+                            {options.fuel_types.map((f) => (
                                 <MenuItem key={f.value} value={f.value}>
                                     {f.label}
                                 </MenuItem>
@@ -213,7 +206,7 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
                             fullWidth
                             size="small"
                         >
-                            {VEHICLE_STATUSES.filter((s) => s.value !== 'archived').map((s) => (
+                            {options.statuses.map((s) => (
                                 <MenuItem key={s.value} value={s.value}>
                                     {s.label}
                                 </MenuItem>
@@ -237,7 +230,7 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
                 }
             >
                 <DriverPicker
-                    drivers={drivers}
+                    drivers={options.drivers}
                     value={formData.driver_id}
                     onChange={(driver) => {
                         set('driver_id', driver?.id ?? null);

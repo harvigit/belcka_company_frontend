@@ -73,22 +73,9 @@ export async function downloadExcel(
     saveExcel(res.data.data);
 }
 
-// Vehicles list export: the server builds the rows from these filters (vehicles/export-excel).
-export async function downloadVehicleList(params: {
-    ids: number[];
-    status: string;
-    from: string;
-    to: string;
-    periodName: string;
-}) {
-    const res = await api.post('vehicles/export-excel', {
-        ids: params.ids.join(','),
-        status: params.status,
-        // empty from: all time
-        ...(params.from && {from: params.from}),
-        ...(params.to && {to: params.to}),
-        period_name: params.periodName,
-    });
+// Vehicles list export: the server builds the rows of these vehicles, in this order (vehicles/export-excel).
+export async function downloadVehicleList(ids: number[]) {
+    const res = await api.post('vehicles/export-excel', {ids: ids.join(',')});
     saveExcel(res.data.data);
 }
 

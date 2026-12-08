@@ -1,17 +1,23 @@
 'use client';
-import React, {useState} from 'react';
+import React, {useMemo, useRef, useState} from 'react';
 import toast from 'react-hot-toast';
+import api from '@/utils/axios';
 import VehicleDrawer from '../shared/vehicle-form';
-import {DriverOption, emptyVehicle, Vehicle, VehicleForm, VehicleFormErrors} from '../lib/types';
+import {
+    emptyVehicle,
+    FLEET_TYPES,
+    FUEL_TYPES,
+    Vehicle,
+    VEHICLE_STATUSES,
+    VehicleForm,
+    VehicleFormErrors,
+    VehicleFormOptions,
+} from '../lib/types';
 import {saveVehicle} from '../lib/requests';
 
 interface Options {
     // vehicles on the screen, to warn about a registration already there (the API checks every vehicle)
     vehicles: Pick<Vehicle, 'id' | 'registration' | 'status'>[];
-    drivers: DriverOption[];
-    busyDriverIds: Map<number, string>;
-    // the drawer needs the driver list
-    onOpen: () => void;
     onSaved: (saved: Vehicle) => void;
 }
 
@@ -39,13 +45,28 @@ export const busyExcept = (busy: Map<number, string>, registration?: string) =>
 
 const sameRegistration = (a: string, b: string) => a.replace(/\s/g, '') === b.replace(/\s/g, '');
 
-export function useVehicleEditor({vehicles, drivers, busyDriverIds, onOpen, onSaved}: Options) {
+// Shown until vehicles/form-options/get answers: the types already read and the usual values.
+const fallbackOptions = (): VehicleFormOptions => ({
+    types: [...FLEET_TYPES],
+    fuel_types: FUEL_TYPES,
+    statuses: VEHICLE_STATUSES.filter((s) => s.value !== 'archived'),
+    drivers: [],
+});
+
+export function useVehicleEditor({vehicles, onSaved}: Options) {
     const [open, setOpen] = useState(false);
     const [formData, setFormData] = useState<VehicleForm>(emptyVehicle);
     const [showErrors, setShowErrors] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     // the edited vehicle's registration before changes, so its own driver stays selectable
     const [editing, setEditing] = useState<string | undefined>();
+    // the dropdowns: types, fuel types, statuses and drivers, read each time the drawer opens
+    const [options, setOptions] = useState<VehicleFormOptions>(fallbackOptions);
+    const optionsLoaded = useRef(false);
+    const busyDriverIds = useMemo(
+        () => new Map(options.drivers.filter((d) => d.drives).map((d) => [d.id, d.drives as string])),
+        [options.drivers],
+    );
 
     // Wrong values show while typing; missing required ones after first save
     const validate = (f: VehicleForm, showMissing: boolean): VehicleFormErrors => {
@@ -86,8 +107,22 @@ export function useVehicleEditor({vehicles, drivers, busyDriverIds, onOpen, onSa
 
     const errors = validate(formData, showErrors);
 
+    const loadOptions = () => {
+        api.get('vehicles/form-options/get')
+            .then((res) => {
+                const info = res.data?.info;
+                if (!info) return;
+                optionsLoaded.current = true;
+                setOptions(info);
+            })
+            .catch(() => {
+                // the API's message is already shown; the drawer keeps the last options
+            });
+    };
+
     const openWith = (data: VehicleForm) => {
-        onOpen();
+        if (!optionsLoaded.current) setOptions(fallbackOptions());
+        loadOptions();
         setEditing(data.id ? data.registration : undefined);
         setFormData(data);
         setShowErrors(false);
@@ -107,7 +142,7 @@ export function useVehicleEditor({vehicles, drivers, busyDriverIds, onOpen, onSa
         }
         setIsSaving(true);
         try {
-            const driver = drivers.find((d) => d.id === formData.driver_id) ?? null;
+            const driver = options.drivers.find((d) => d.id === formData.driver_id) ?? null;
             onSaved(await saveVehicle({...formData, registration}, driver));
             toast.success(formData.id ? `${registration} updated.` : `${registration} added.`);
             setOpen(false);
@@ -126,7 +161,7 @@ export function useVehicleEditor({vehicles, drivers, busyDriverIds, onOpen, onSa
             setFormData={setFormData}
             onSubmit={handleSubmit}
             isSaving={isSaving}
-            drivers={drivers}
+            options={options}
             busyDriverIds={busyExcept(busyDriverIds, editing)}
             errors={errors}
         />

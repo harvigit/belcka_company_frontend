@@ -102,6 +102,14 @@ export interface DriverOption {
     drives?: string | null;
 }
 
+// Add / edit vehicle dropdowns (vehicles/form-options/get)
+export interface VehicleFormOptions {
+    types: FleetVehicleType[];
+    fuel_types: {value: FuelType; label: string}[];
+    statuses: {value: VehicleStatus; label: string; hint: string}[];
+    drivers: DriverOption[];
+}
+
 // vehicles/get with an id: the numbers on the vehicle's Overview tab
 export interface VehicleOverview {
     miles_30_days: number;
