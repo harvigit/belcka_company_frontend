@@ -1,8 +1,9 @@
 'use client';
 import React, {useEffect, useState} from 'react';
-import {Box, Button, FormControlLabel, InputAdornment, Stack, Switch, TextField, Typography} from '@mui/material';
+import {Box, Button, FormControlLabel, InputAdornment, Stack, TextField, Typography} from '@mui/material';
 import toast from 'react-hot-toast';
 import api from '@/utils/axios';
+import IOSSwitch from '@/app/components/common/IOSSwitch';
 import PageShell from '../shared/page-shell';
 import {usePaypilotAccess} from '../shared/access';
 
@@ -122,7 +123,8 @@ const PaypilotSettings = () => {
                             Approval route
                         </Typography>
                         <FormControlLabel
-                            control={<Switch checked={s.approval_route === 'single'} onChange={(e) => set('approval_route', e.target.checked ? 'single' : 'none')} />}
+                            sx={{ml: 0, gap: 1.5}}
+                            control={<IOSSwitch checked={s.approval_route === 'single'} onChange={(e) => set('approval_route', e.target.checked ? 'single' : 'none')} />}
                             label="Invoices need approval before they are sent"
                         />
                         <Typography variant="caption" color="text.secondary" display="block">

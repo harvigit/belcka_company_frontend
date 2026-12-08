@@ -1,8 +1,9 @@
 'use client';
 import React, {useCallback, useEffect, useState} from 'react';
-import {Box, Button, Chip, FormControlLabel, Stack, Switch, Tab, Tabs, TextField, Typography} from '@mui/material';
+import {Box, Button, Chip, FormControlLabel, Stack, Tab, Tabs, TextField, Typography} from '@mui/material';
 import toast from 'react-hot-toast';
 import api from '@/utils/axios';
+import IOSSwitch from '@/app/components/common/IOSSwitch';
 import PageShell from '../shared/page-shell';
 import {useCan} from '../shared/access';
 import {money, ukDate} from '../shared/lib';
@@ -51,7 +52,7 @@ const QueryList = () => {
                     <Tab value="closed" label="Closed" sx={{textTransform: 'none'}} />
                     <Tab value="all" label="All" sx={{textTransform: 'none'}} />
                 </Tabs>
-                <FormControlLabel control={<Switch checked={mine} onChange={(e) => setMine(e.target.checked)} />} label="Asked to me" />
+                <FormControlLabel sx={{ml: 0, gap: 1.5}} control={<IOSSwitch checked={mine} onChange={(e) => setMine(e.target.checked)} />} label="Asked to me" />
             </Stack>
             {!loading && rows.length === 0 && (
                 <Typography color="text.secondary" sx={{py: 6, textAlign: 'center'}}>

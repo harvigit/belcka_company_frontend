@@ -15,7 +15,6 @@ import {
     InputAdornment,
     MenuItem,
     Stack,
-    Switch,
     Table,
     TableBody,
     TableCell,
@@ -28,6 +27,7 @@ import {
 import {IconEdit, IconPlus, IconSearch, IconTrash, IconX} from '@tabler/icons-react';
 import toast from 'react-hot-toast';
 import api from '@/utils/axios';
+import IOSSwitch from '@/app/components/common/IOSSwitch';
 import PageShell from '../shared/page-shell';
 import {useCan} from '../shared/access';
 import {Customer, money} from '../shared/lib';
@@ -264,10 +264,11 @@ const CustomerList = () => {
                             isOptionEqualToValue={(a, b) => a.id === b.id}
                             renderInput={(params) => <TextField {...params} label="Projects billed to this customer" helperText="Flats on these projects appear in Ready to invoice." />}
                         />
-                        <FormControlLabel control={<Switch checked={form.requires_po} onChange={(e) => set('requires_po', e.target.checked)} />} label="Every invoice needs a PO number" />
+                        <FormControlLabel sx={{ml: 0, gap: 1.5}} control={<IOSSwitch checked={form.requires_po} onChange={(e) => set('requires_po', e.target.checked)} />} label="Every invoice needs a PO number" />
                         {form.id && (
                             <FormControlLabel
-                                control={<Switch checked={form.status === 'archived'} onChange={(e) => set('status', e.target.checked ? 'archived' : 'active')} />}
+                                sx={{ml: 0, gap: 1.5}}
+                                control={<IOSSwitch checked={form.status === 'archived'} onChange={(e) => set('status', e.target.checked ? 'archived' : 'active')} />}
                                 label="Archived (no new invoices)"
                             />
                         )}
