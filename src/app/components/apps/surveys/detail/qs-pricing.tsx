@@ -119,6 +119,7 @@ const LineDialog: React.FC<{
   const [hits, setHits] = useState<NhfHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [excluding, setExcluding] = useState(false);
+  const deciding = useRef(false);
 
   // fields follow the saved line (after each save, or when moving to another line)
   useEffect(() => {
@@ -151,7 +152,49 @@ const LineDialog: React.FC<{
   const save = (body: Record<string, unknown>) => onSave(l.item_id, body, true);
   const nextPending = () => L.slice(i + 1).concat(L.slice(0, i)).find((x) => x.status === "pending");
 
+  // Quantity / rate typed but not saved yet (the field still has the focus): they go in the same request as
+  // Approve / Exclude / Undo, so one click is enough. null = a typed value is not valid.
+  const edits = (): Record<string, unknown> | null => {
+    const body: Record<string, unknown> = {};
+    const q = qty.trim();
+    if (q !== (l.qty === null ? "" : String(l.qty))) {
+      if (q === "") {
+        if (l.qty_changed) body.qty = null;
+      } else {
+        const n = Number(q);
+        if (!(n > 0)) {
+          toast.error("The quantity must be more than 0");
+          return null;
+        }
+        if (n !== l.qty) body.qty = n === l.surveyor.qty ? null : n;
+      }
+    }
+    const r = rate.trim();
+    if (r !== (l.rate === null ? "" : String(l.rate))) {
+      if (r === "") {
+        if (l.rate_source === "manual") body.rate = null;
+      } else if (!Number.isNaN(Number(r)) && Number(r) !== l.rate) body.rate = Number(r);
+    }
+    return body;
+  };
+  const decide = async (status: string, extra: Record<string, unknown> = {}) => {
+    const e = edits();
+    if (!e) return false;
+    deciding.current = true;
+    try {
+      return await save({ ...e, ...extra, status });
+    } finally {
+      deciding.current = false;
+    }
+  };
+  // a decision button keeps the focus in the field, so its blur does not save first and disable the button
+  const keepFocus = (e: React.MouseEvent) => e.preventDefault();
+  const typedRate = rate.trim() === "" ? l.rate : Number(rate);
+  const typedQty = qty.trim() === "" ? l.qty : Number(qty);
+  const priced = typedRate !== null && !Number.isNaN(typedRate) && typedQty !== null && typedQty > 0;
+
   const saveQty = () => {
+    if (deciding.current) return;
     const v = qty.trim();
     if (v === "") return l.qty_changed ? save({ qty: null }) : setQty(l.qty === null ? "" : String(l.qty));
     const n = Number(v);
@@ -163,6 +206,7 @@ const LineDialog: React.FC<{
     save({ qty: n === l.surveyor.qty ? null : n });
   };
   const saveRate = () => {
+    if (deciding.current) return;
     const v = rate.trim();
     if (v === "") return l.rate_source === "manual" ? save({ rate: null }) : setRate(l.rate === null ? "" : String(l.rate));
     const n = Number(v);
@@ -456,8 +500,9 @@ const LineDialog: React.FC<{
                   )}
                 </Stack>
 
-                {!ro &&
-                  (excluding ? (
+                {!ro && (
+                  <Box onMouseDown={keepFocus}>
+                    {excluding ? (
                     <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2 }}>
                       <Typography className="f-14" fontWeight={600} mb={1}>
                         Why exclude this line?
@@ -471,7 +516,7 @@ const LineDialog: React.FC<{
                             variant="outlined"
                             disabled={busy}
                             onClick={async () => {
-                              if (await save({ status: "excluded", reason: r })) setExcluding(false);
+                              if (await decide("excluded", { reason: r })) setExcluding(false);
                             }}
                           />
                         ))}
@@ -488,11 +533,11 @@ const LineDialog: React.FC<{
                       <Button
                         variant="contained"
                         startIcon={<IconCheck size={16} />}
-                        disabled={l.amount === null || busy}
-                        title={l.amount === null ? "Needs a rate and a quantity" : ""}
+                        disabled={!priced || busy}
+                        title={priced ? "" : "Needs a rate and a quantity"}
                         onClick={async () => {
                           const next = nextPending();
-                          if (await save({ status: "approved" })) next && onStep(next.item_id);
+                          if (await decide("approved")) next && onStep(next.item_id);
                         }}
                       >
                         Approve &amp; next
@@ -503,7 +548,7 @@ const LineDialog: React.FC<{
                       <Alert
                         severity={l.status === "approved" ? "success" : "info"}
                         action={
-                          <Button size="small" color="inherit" disabled={busy} onClick={() => save({ status: "pending" })}>
+                          <Button size="small" color="inherit" disabled={busy} onClick={() => decide("pending")}>
                             Undo
                           </Button>
                         }
@@ -516,7 +561,9 @@ const LineDialog: React.FC<{
                         </Button>
                       )}
                     </Stack>
-                  ))}
+                    )}
+                  </Box>
+                )}
               </Stack>
             </Paper>
           </Grid>
