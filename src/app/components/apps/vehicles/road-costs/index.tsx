@@ -511,6 +511,7 @@ const RoadCostsPage: React.FC = () => {
                                         key: 'vehicle',
                                         label: 'Vehicle',
                                         options: vehicleOptions,
+                                        searchable: true,
                                     },
                                     {key: 'source', label: 'Source', options: sourceOptions},
                                 ]}

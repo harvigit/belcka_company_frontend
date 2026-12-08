@@ -43,6 +43,7 @@ import {selectColumn} from '../../inventory-new/shared/selectColumn';
 import FleetNav, {FLEET_PAGE_SX} from '../shared/fleet-nav';
 import {DriverName, FileLink, isImageFile, NoCompany, PersonInline, PhotoThumbs, RegPlate} from '../shared';
 import {StatTile} from '../shared/common';
+import DateRangeFilter, {DateRange, inDateRange, NO_DATES} from '../shared/date-range-filter';
 import {EVENT_TYPES, EXPENSE_STATUS, ExpenseStatus, formatDate, money, VehicleEvent} from '../lib/types';
 
 type View = ExpenseStatus | 'all';
@@ -127,6 +128,7 @@ const Expenses: React.FC = () => {
     const [view, setView] = useState<View>('pending');
     const [search, setSearch] = useState('');
     const [filters, setFilters] = useState({vehicle: '', category: ''});
+    const [dates, setDates] = useState<DateRange>(NO_DATES);
     const [sorting, setSorting] = useState<SortingState>([]);
     const [pagination, setPagination] = useState({pageIndex: 0, pageSize: 50});
     const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -207,6 +209,7 @@ const Expenses: React.FC = () => {
             if (view !== 'all' && e.status !== view) return false;
             if (filters.vehicle && (e.registration ?? '') !== filters.vehicle) return false;
             if (filters.category && String(e.category_id ?? '') !== filters.category) return false;
+            if (!inDateRange(e.date, dates)) return false;
             if (!term) return true;
             return [
                 e.registration ?? '',
@@ -220,7 +223,7 @@ const Expenses: React.FC = () => {
                 .toLowerCase()
                 .includes(term);
         });
-    }, [all, view, filters, search]);
+    }, [all, view, filters, dates, search]);
 
     const selectedPending = [...selected].filter((id) => pending.some((p) => p.id === id));
 
@@ -516,10 +519,11 @@ const Expenses: React.FC = () => {
                             setFilters({vehicle: v.vehicle ?? '', category: v.category ?? ''})
                         }
                         fields={[
-                            {key: 'vehicle', label: 'Vehicle', options: vehicleOptions},
+                            {key: 'vehicle', label: 'Vehicle', options: vehicleOptions, searchable: true},
                             {key: 'category', label: 'Category', options: categoryOptions},
                         ]}
                     />
+                    <DateRangeFilter value={dates} onChange={setDates} />
                 </Stack>
                 {view === 'pending' && selectedPending.length > 0 && (
                     <Stack direction="row" spacing={1}>
@@ -551,7 +555,7 @@ const Expenses: React.FC = () => {
                 <Stack alignItems="center" spacing={1} py={6}>
                     <Typography variant="h6">{view === 'pending' ? 'All caught up' : 'Nothing here'}</Typography>
                     <Typography color="textSecondary">
-                        {view === 'pending' && !search && !filters.vehicle && !filters.category
+                        {view === 'pending' && !search && !filters.vehicle && !filters.category && !dates.start && !dates.end
                             ? 'No expenses are waiting for approval.'
                             : 'No expenses match this view.'}
                     </Typography>

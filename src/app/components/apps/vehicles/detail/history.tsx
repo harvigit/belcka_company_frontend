@@ -19,7 +19,7 @@ import {IconPlus} from '@tabler/icons-react';
 import dayjs from 'dayjs';
 import toast from 'react-hot-toast';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
-import {DriverName, DueCell, PersonInline, PhotoThumbs} from '../shared';
+import {DriverName, DueCell, PersonInline, PhotoThumbs, SELECT_MENU_PROPS} from '../shared';
 import {
     Activity,
     ACTIVITY_AREA,
@@ -427,6 +427,7 @@ export const FuelTab: React.FC<
                     <>
                         <CustomTextField
                             select
+                            slotProps={{select: {MenuProps: SELECT_MENU_PROPS}}}
                             size="small"
                             value={period}
                             onChange={(e: any) => setPeriod(e.target.value)}

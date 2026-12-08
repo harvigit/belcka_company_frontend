@@ -451,7 +451,7 @@ const PermitsPage: React.FC = () => {
                         onApply={(v) => setFilters({state: v.state ?? '', vehicle: v.vehicle ?? ''})}
                         fields={[
                             {key: 'state', label: 'Status', options: stateOptions},
-                            {key: 'vehicle', label: 'Vehicle', options: vehicleOptions},
+                            {key: 'vehicle', label: 'Vehicle', options: vehicleOptions, searchable: true},
                         ]}
                     />
                 </Stack>

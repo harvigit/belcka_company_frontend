@@ -54,7 +54,7 @@ import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
 import {useRouter} from 'next/navigation';
 import api from '@/utils/axios';
 import AssignDriverDialog from '../shared/assign-dialog';
-import {DriverName, DueCell, NoCompany, RegPlate} from '../shared';
+import {DriverName, DueCell, NoCompany, RegPlate, SELECT_MENU_PROPS} from '../shared';
 import {downloadExcel} from '../lib/csv';
 import {
     applyRules,
@@ -820,6 +820,7 @@ const VehicleList: React.FC = () => {
                             onChange={(e: any) => setPeriod(e.target.value)}
                             sx={{minWidth: 170}}
                             slotProps={{
+                                select: {MenuProps: SELECT_MENU_PROPS},
                                 input: {
                                     startAdornment: (
                                         <InputAdornment position="start">

@@ -11,7 +11,7 @@ import ConfirmDialog from '../../inventory-new/shared/ConfirmDialog';
 import {DOCUMENT_TYPES, dueState, DUE_CHIP, formatDate, Vehicle, VehicleDocument} from '../lib/types';
 import {NewDocument} from '../lib/requests';
 import {RecordTable, Section} from '../shared/common';
-import {FileLink, PersonInline} from '../shared';
+import {FileLink, PersonInline, SELECT_MENU_PROPS} from '../shared';
 
 const MAX_MB = 5;
 
@@ -165,6 +165,7 @@ const DocumentsTab: React.FC<DocumentsTabProps> = ({vehicle, documents, readOnly
                 <FormField label="Document">
                     <CustomTextField
                         select
+                        slotProps={{select: {MenuProps: SELECT_MENU_PROPS}}}
                         value={form.type}
                         onChange={(e: any) => setForm((f) => ({...f, type: e.target.value}))}
                         fullWidth

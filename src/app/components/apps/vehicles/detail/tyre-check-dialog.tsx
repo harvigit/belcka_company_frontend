@@ -28,6 +28,7 @@ import {
     Vehicle,
 } from '../lib/types';
 import {NewEvent} from '../lib/requests';
+import {SELECT_MENU_PROPS} from '../shared';
 
 export const CarTop: React.FC = () => (
     <Box component="svg" viewBox="0 0 100 200" sx={{width: 84, color: 'text.primary', display: 'block'}} aria-hidden>
@@ -272,7 +273,10 @@ const TyreCheckDialog: React.FC<{
                                     value={stateOf(w)}
                                     disabled={atLimit(w)}
                                     onChange={(e: any) => setWheel(w, {state: e.target.value})}
-                                    slotProps={{htmlInput: {'aria-label': `${label} state`}}}
+                                    slotProps={{
+                                        select: {MenuProps: SELECT_MENU_PROPS},
+                                        htmlInput: {'aria-label': `${label} state`},
+                                    }}
                                 >
                                     {(Object.keys(TYRE_STATE) as TyreState[]).map((s) => (
                                         <MenuItem key={s} value={s}>

@@ -32,8 +32,9 @@ import FleetNav, {FLEET_PAGE_SX} from '../shared/fleet-nav';
 import {DriverName, NoCompany, RegPlate} from '../shared';
 import {Activity, ACTIVITY_AREA, ActivityArea} from '../lib/types';
 import {vehicleDetailUrl} from '../lib/detail-link';
+import DateRangeFilter, {DateRange, NO_DATES} from '../shared/date-range-filter';
 
-type Period = '7' | '30' | 'all';
+type Period = '7' | '30' | 'all' | 'custom';
 
 const ActivityPage: React.FC = () => {
     const router = useRouter();
@@ -43,33 +44,41 @@ const ActivityPage: React.FC = () => {
 
     const [activities, setActivities] = useState<Activity[]>([]);
     const [loading, setLoading] = useState(true);
+    const [period, setPeriod] = useState<Period>('30');
+    const [dates, setDates] = useState<DateRange>(NO_DATES);
+
+    // the period as start_date / end_date for the API ('' = no limit)
+    const range = useMemo<DateRange>(() => {
+        if (period === 'custom') return dates;
+        if (period === 'all') return NO_DATES;
+        return {start: dayjs().subtract(Number(period), 'day').format('YYYY-MM-DD'), end: ''};
+    }, [period, dates]);
 
     useEffect(() => {
         if (!companyId) return;
         let cancelled = false;
         setLoading(true);
         // the API's message is already shown
-        api.get('vehicles/activities/get')
+        api.get('vehicles/activities/get', {
+            params: {...(range.start && {start_date: range.start}), ...(range.end && {end_date: range.end})},
+        })
             .then((res) => !cancelled && setActivities(res.data?.info ?? []))
             .catch(() => undefined)
             .finally(() => !cancelled && setLoading(false));
         return () => {
             cancelled = true;
         };
-    }, [companyId]);
+    }, [companyId, range]);
 
-    const [period, setPeriod] = useState<Period>('30');
     const [search, setSearch] = useState('');
     const [filters, setFilters] = useState({area: '', by: '', vehicle: ''});
     const [sorting, setSorting] = useState<SortingState>([]);
     const [pagination, setPagination] = useState({pageIndex: 0, pageSize: 50});
 
-    const from = period === 'all' ? '' : dayjs().subtract(Number(period), 'day').toISOString();
     const rows = useMemo(() => {
         const term = search.trim().toLowerCase();
         return [...activities]
             .filter((a) => {
-                if (from && a.at < from) return false;
                 if (filters.area && a.area !== filters.area) return false;
                 if (filters.by && a.by !== filters.by) return false;
                 if (filters.vehicle && String(a.vehicle_id) !== filters.vehicle) return false;
@@ -80,7 +89,7 @@ const ActivityPage: React.FC = () => {
                     .includes(term);
             })
             .sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id);
-    }, [activities, from, filters, search]);
+    }, [activities, filters, search]);
 
     const people = [...new Set(activities.map((a) => a.by))].sort();
     // the vehicles in the log, for the Vehicle filter
@@ -204,11 +213,17 @@ const ActivityPage: React.FC = () => {
                                     label: ACTIVITY_AREA[k],
                                 })),
                             },
-                            {key: 'by', label: 'Person', options: people.map((p) => ({value: p, label: p}))},
+                            {
+                                key: 'by',
+                                label: 'Person',
+                                options: people.map((p) => ({value: p, label: p})),
+                                searchable: true,
+                            },
                             {
                                 key: 'vehicle',
                                 label: 'Vehicle',
                                 options: vehicleOptions,
+                                searchable: true,
                             },
                         ]}
                     />
@@ -217,23 +232,29 @@ const ActivityPage: React.FC = () => {
                         {activeFilters ? ` · ${activeFilters} filter${activeFilters > 1 ? 's' : ''} on` : ''}
                     </Typography>
                 </Stack>
-                <ToggleButtonGroup
-                    exclusive
-                    size="small"
-                    color="primary"
-                    value={period}
-                    onChange={(_, v: Period | null) => v && setPeriod(v)}
-                >
-                    <ToggleButton value="7" sx={{textTransform: 'none'}}>
-                        Last 7 days
-                    </ToggleButton>
-                    <ToggleButton value="30" sx={{textTransform: 'none'}}>
-                        Last 30 days
-                    </ToggleButton>
-                    <ToggleButton value="all" sx={{textTransform: 'none'}}>
-                        All time
-                    </ToggleButton>
-                </ToggleButtonGroup>
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                    {period === 'custom' && <DateRangeFilter value={dates} onChange={setDates} />}
+                    <ToggleButtonGroup
+                        exclusive
+                        size="small"
+                        color="primary"
+                        value={period}
+                        onChange={(_, v: Period | null) => v && setPeriod(v)}
+                    >
+                        <ToggleButton value="7" sx={{textTransform: 'none'}}>
+                            Last 7 days
+                        </ToggleButton>
+                        <ToggleButton value="30" sx={{textTransform: 'none'}}>
+                            Last 30 days
+                        </ToggleButton>
+                        <ToggleButton value="all" sx={{textTransform: 'none'}}>
+                            All time
+                        </ToggleButton>
+                        <ToggleButton value="custom" sx={{textTransform: 'none'}}>
+                            Dates
+                        </ToggleButton>
+                    </ToggleButtonGroup>
+                </Stack>
             </Stack>
             <Divider />
 
@@ -241,11 +262,11 @@ const ActivityPage: React.FC = () => {
                 <Stack alignItems="center" spacing={1} py={6}>
                     <Typography variant="h6">No activity</Typography>
                     <Typography color="textSecondary">
-                        {activities.length
+                        {activities.length || period !== 'all'
                             ? 'Nothing matches this period, search or filter.'
                             : 'Changes in Vehicles appear here as people make them.'}
                     </Typography>
-                    {period !== 'all' && activities.length > 0 && (
+                    {period !== 'all' && (
                         <Chip
                             label="Show all time"
                             color="primary"

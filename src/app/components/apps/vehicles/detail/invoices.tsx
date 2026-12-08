@@ -20,7 +20,7 @@ import {
 } from '../lib/types';
 import {NewEvent} from '../lib/requests';
 import {RecordTable, Section, StatTile} from '../shared/common';
-import {FileLink} from '../shared';
+import {FileLink, SELECT_MENU_PROPS} from '../shared';
 
 const MAX_MB = 5;
 
@@ -237,6 +237,7 @@ const InvoicesTab: React.FC<InvoicesTabProps> = ({vehicle, events, readOnly, onA
                         <FormField label="Type">
                             <CustomTextField
                                 select
+                                slotProps={{select: {MenuProps: SELECT_MENU_PROPS}}}
                                 size="small"
                                 fullWidth
                                 value={form.type}

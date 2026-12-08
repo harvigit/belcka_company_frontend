@@ -1,10 +1,26 @@
 'use client';
 import React, {useState} from 'react';
-import {Autocomplete, Avatar, Box, Chip, Stack, Typography} from '@mui/material';
+import {Autocomplete, Avatar, Box, Chip, MenuItem, Stack, Typography} from '@mui/material';
 import PhotoViewer, {fileNameOf, SafeImage} from './photo-viewer';
 import {IconCamera} from '@tabler/icons-react';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
 import {DriverOption, DUE_CHIP, DueItem, formatDate} from '../lib/types';
+
+export {SELECT_MENU_PROPS} from '../../inventory-new/shared/FilterButton';
+
+// Grey "Select ..." text in an empty select (needs displayEmpty), styled like a text field placeholder.
+export const SelectPlaceholder: React.FC<{text: string}> = ({text}) => (
+    <Typography component="span" variant="inherit" color="text.secondary" sx={{opacity: 0.8}}>
+        {text}
+    </Typography>
+);
+
+// First child of an empty-able select: shows the placeholder in the field, hidden from the list.
+export const placeholderItem = (text: string) => (
+    <MenuItem value="" disabled sx={{display: 'none'}}>
+        <SelectPlaceholder text={text} />
+    </MenuItem>
+);
 
 // A neutral plate chip: theme colours with a slim accent band, so it reads as a plate without a loud yellow.
 export const RegPlate: React.FC<{registration: string; size?: 'small' | 'medium'}> = ({
@@ -143,7 +159,7 @@ export const DriverPicker: React.FC<{
             );
         }}
         renderInput={(params) => (
-            <CustomTextField {...params} placeholder="Search employee..." error={!!error} helperText={error} />
+            <CustomTextField {...params} placeholder="Select employee" error={!!error} helperText={error} />
         )}
     />
 );
