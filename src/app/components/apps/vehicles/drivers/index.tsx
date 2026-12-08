@@ -37,6 +37,7 @@ import {User} from 'next-auth';
 import TablePaginationFooter from '@/app/components/common/TablePaginationFooter';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
 import DateInput from '../shared/date-input';
+import DateRangeFilter, {DateRange, NO_DATES} from '../shared/date-range-filter';
 import InventoryTable from '../../inventory-new/shared/InventoryTable';
 import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
@@ -62,7 +63,7 @@ import {
 import {useDrivers} from '../hooks/useDrivers';
 import {vehicleDetailUrl} from '../lib/detail-link';
 
-type Period = '30' | '365' | 'all';
+type Period = '30' | '365' | 'all' | 'custom';
 
 // one driver's row of vehicles/admin/drivers/stats
 interface DriverStats {
@@ -119,6 +120,7 @@ const DriversPage: React.FC = () => {
     const [navRefresh, setNavRefresh] = useState(0);
 
     const [period, setPeriod] = useState<Period>('30');
+    const [dates, setDates] = useState<DateRange>(NO_DATES);
     const [focus, setFocus] = useState<Focus>('all');
     const [search, setSearch] = useState('');
     const [sorting, setSorting] = useState<SortingState>([]);
@@ -156,10 +158,11 @@ const DriversPage: React.FC = () => {
     // the period's numbers per driver
     useEffect(() => {
         if (!companyId) return;
-        api.get('vehicles/admin/drivers/stats', {params: {period}})
+        const params = period === 'custom' ? {start_date: dates.start, end_date: dates.end} : {period};
+        api.get('vehicles/admin/drivers/stats', {params})
             .then((res) => setStats(res.data?.info ?? []))
             .catch(() => undefined); // the API's message is already shown
-    }, [companyId, period]);
+    }, [companyId, period, dates]);
 
     // licences change the Action Centre count
     const refresh = () => {
@@ -477,23 +480,29 @@ const DriversPage: React.FC = () => {
                         />
                     )}
                 </Stack>
-                <ToggleButtonGroup
-                    exclusive
-                    size="small"
-                    color="primary"
-                    value={period}
-                    onChange={(_, v: Period | null) => v && setPeriod(v)}
-                >
-                    <ToggleButton value="30" sx={{textTransform: 'none'}}>
-                        Last 30 days
-                    </ToggleButton>
-                    <ToggleButton value="365" sx={{textTransform: 'none'}}>
-                        Last 12 months
-                    </ToggleButton>
-                    <ToggleButton value="all" sx={{textTransform: 'none'}}>
-                        All time
-                    </ToggleButton>
-                </ToggleButtonGroup>
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                    {period === 'custom' && <DateRangeFilter value={dates} onChange={setDates} />}
+                    <ToggleButtonGroup
+                        exclusive
+                        size="small"
+                        color="primary"
+                        value={period}
+                        onChange={(_, v: Period | null) => v && setPeriod(v)}
+                    >
+                        <ToggleButton value="30" sx={{textTransform: 'none'}}>
+                            Last 30 days
+                        </ToggleButton>
+                        <ToggleButton value="365" sx={{textTransform: 'none'}}>
+                            Last 12 months
+                        </ToggleButton>
+                        <ToggleButton value="all" sx={{textTransform: 'none'}}>
+                            All time
+                        </ToggleButton>
+                        <ToggleButton value="custom" sx={{textTransform: 'none'}}>
+                            Dates
+                        </ToggleButton>
+                    </ToggleButtonGroup>
+                </Stack>
             </Stack>
             <Divider />
 
