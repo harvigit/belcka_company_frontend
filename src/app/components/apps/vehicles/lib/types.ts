@@ -125,6 +125,8 @@ export interface FleetSummary {
     service: number;
     // vehicles with any date overdue (MOT, service, insurance, road tax, tyres, photo check)
     overdue: number;
+    // vehicles with any date overdue or due soon
+    due: number;
 }
 
 export interface DriverLicence {

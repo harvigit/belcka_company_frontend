@@ -27,7 +27,6 @@ import {
     useReactTable,
 } from '@tanstack/react-table';
 import {
-    IconAlertTriangle,
     IconArchive,
     IconArrowBackUp,
     IconCalendar,
@@ -55,7 +54,7 @@ import {useRouter} from 'next/navigation';
 import api from '@/utils/axios';
 import AssignDriverDialog from '../shared/assign-dialog';
 import {DriverName, DueCell, NoCompany, RegPlate, SELECT_MENU_PROPS} from '../shared';
-import {downloadExcel} from '../lib/csv';
+import {downloadVehicleList} from '../lib/csv';
 import {
     applyRules,
     applyTypes,
@@ -82,7 +81,7 @@ import DateInput from '../shared/date-input';
 import dayjs from 'dayjs';
 import {vehicleDetailUrl} from '../lib/detail-link';
 
-type QuickFilter = 'all' | 'active' | 'overdue' | 'service';
+type QuickFilter = 'all' | 'active' | 'due';
 type View = 'current' | 'archived';
 type Period = '30' | '90' | '365' | 'year' | 'all' | 'custom';
 
@@ -325,10 +324,10 @@ const VehicleList: React.FC = () => {
 
     const isArchiveView = view === 'archived';
 
-    // Any date (label: one date) overdue, worked out as on the vehicle page and Action Centre
-    const isOverdue = (v: Vehicle, label?: 'Service') =>
+    // Any date overdue or due soon, worked out as on the vehicle page and Action Centre
+    const isDue = (v: Vehicle) =>
         (v.status === 'active' || v.status === 'in_service') &&
-        dueItems(v).some((i) => (!label || i.label === label) && i.state === 'overdue');
+        dueItems(v).some((i) => i.state === 'overdue' || i.state === 'soon');
 
     const stats = {
         active: summary?.active ?? 0,
@@ -336,8 +335,7 @@ const VehicleList: React.FC = () => {
         defects: summary?.defects ?? 0,
         checksDone: summary?.checks_done ?? 0,
         checksNeeded: summary?.checks_needed ?? 0,
-        overdue: summary?.overdue ?? 0,
-        service: summary?.service ?? 0,
+        due: summary?.due ?? 0,
     };
 
     const rows = useMemo(() => {
@@ -347,8 +345,7 @@ const VehicleList: React.FC = () => {
             if (!isArchiveView) {
                 if (filters.status && v.status !== filters.status) return false;
                 if (quick === 'active' && v.status !== 'active') return false;
-                if (quick === 'overdue' && !isOverdue(v)) return false;
-                if (quick === 'service' && !isOverdue(v, 'Service')) return false;
+                if (quick === 'due' && !isDue(v)) return false;
             }
             if (!term) return true;
             return [v.registration, v.make_model, v.driver_name ?? '', v.gps_tracker]
@@ -602,56 +599,15 @@ const VehicleList: React.FC = () => {
             toast.error('No vehicles to export.');
             return;
         }
-        const due = (v: Vehicle, label: string) => {
-            const item = dueItems(v).find((i) => i.label === label);
-            return item ? formatDate(item.date) : '';
-        };
         try {
-            await downloadExcel(
-                `vehicles-${isArchiveView ? 'archived-' : ''}${dayjs().format('YYYY-MM-DD')}`,
-                [
-                    'Registration',
-                    'Make and model',
-                    'Type',
-                    'Fuel',
-                    'Status',
-                    'Driver',
-                    'Mileage',
-                    'MOT due',
-                    'Service due',
-                    'Insurance due',
-                    'Road tax due',
-                    'Tyre check due',
-                    'Next due',
-                    `Miles (${range.name})`,
-                    `Costs (${range.name})`,
-                    'Parking permits',
-                    'GPS tracker',
-                ],
-                list.map((v) => {
-                    const next = nextDue(v);
-                    return [
-                        v.registration,
-                        v.make_model,
-                        typeLabel(v),
-                        fuelLabel(v.fuel_type),
-                        statusInfo(v.status).label,
-                        v.driver_name ?? '',
-                        v.mileage,
-                        due(v, 'MOT'),
-                        due(v, 'Service'),
-                        due(v, 'Insurance'),
-                        due(v, 'Road tax'),
-                        due(v, 'Tyre check'),
-                        next ? (next.date ? `${next.label} · ${formatDate(next.date)}` : next.label) : '',
-                        v.miles,
-                        v.costs.toFixed(2),
-                        v.permits.total,
-                        v.gps_tracker,
-                    ];
-                }),
-                {numberColumns: [6, 13, 15], moneyColumns: [14]},
-            );
+            // the rows on screen, in the table's order (tile filters and sorting run here)
+            await downloadVehicleList({
+                ids: list.map((v) => v.id),
+                status: isArchiveView ? 'archived' : 'current',
+                from: range.from,
+                to: range.to,
+                periodName: range.name,
+            });
         } catch (e: any) {
             toast.error(e?.response?.data?.message || 'Export failed. Please try again.');
             return;
@@ -664,8 +620,7 @@ const VehicleList: React.FC = () => {
         actions: 'In the Action Centre',
         defects: 'From daily checklists',
         checks: 'Done / needed today',
-        overdue: 'MOT, service, insurance, tax, tyres...',
-        service: 'Past the service date',
+        due: 'Overdue or due soon: MOT, service, insurance, tax, tyres...',
     };
 
     // Vehicle tiles filter this list; the others open the Action Centre.
@@ -713,22 +668,13 @@ const VehicleList: React.FC = () => {
             href: '/apps/vehicles/action-centre?section=checks',
         },
         {
-            key: 'overdue',
-            label: 'Overdue',
-            value: stats.overdue,
+            key: 'due',
+            label: 'Due soon',
+            value: stats.due,
             icon: <IconCalendarX size={22} />,
             color: 'error',
-            filter: 'overdue',
-            alert: stats.overdue > 0,
-        },
-        {
-            key: 'service',
-            label: 'Service overdue',
-            value: stats.service,
-            icon: <IconAlertTriangle size={22} />,
-            color: 'error',
-            filter: 'service',
-            alert: stats.service > 0,
+            filter: 'due',
+            alert: stats.due > 0,
         },
     ];
 
@@ -741,7 +687,7 @@ const VehicleList: React.FC = () => {
             {!isArchiveView && (
                 <Grid container spacing={2} sx={{px: 2, pt: 2, pb: 1}}>
                     {statCards.map((card) => (
-                        <Grid key={card.key} size={{xs: 6, sm: 4, lg: 2}}>
+                        <Grid key={card.key} size={{xs: 6, sm: 4, lg: 12 / 5}}>
                             <StatCard
                                 icon={card.icon}
                                 tone={CARD_TONE[card.color]}

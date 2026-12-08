@@ -70,7 +70,29 @@ export async function downloadExcel(
         number_columns: options.numberColumns ?? [],
         money_columns: options.moneyColumns ?? [],
     });
-    const {file, filename, contentType} = res.data.data;
+    saveExcel(res.data.data);
+}
+
+// Vehicles list export: the server builds the rows from these filters (vehicles/export-excel).
+export async function downloadVehicleList(params: {
+    ids: number[];
+    status: string;
+    from: string;
+    to: string;
+    periodName: string;
+}) {
+    const res = await api.post('vehicles/export-excel', {
+        ids: params.ids.join(','),
+        status: params.status,
+        // empty from: all time
+        ...(params.from && {from: params.from}),
+        ...(params.to && {to: params.to}),
+        period_name: params.periodName,
+    });
+    saveExcel(res.data.data);
+}
+
+function saveExcel({file, filename, contentType}: {file: string; filename: string; contentType: string}) {
     const bytes = Uint8Array.from(atob(file), (c) => c.charCodeAt(0));
     const url = URL.createObjectURL(new Blob([bytes], {type: contentType}));
     const a = document.createElement('a');
