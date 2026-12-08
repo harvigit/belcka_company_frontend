@@ -35,6 +35,7 @@ import { NavGroup } from "@/app/(DashboardLayout)/types/layout/sidebar";
 import { IconTicket } from "@tabler/icons-react";
 import { IconSettings, IconFileText, IconFileCheck } from "@tabler/icons-react";
 import { IconBox, IconCar, IconTruck } from "@tabler/icons-react";
+import { IconFileInvoice } from "@tabler/icons-react";
 import { IconPoint } from "@tabler/icons-react";
 
 const MenuItems: NavGroup[] = [
@@ -332,6 +333,15 @@ const MenuItems: NavGroup[] = [
     icon: IconCar,
     href: "/apps/vehicles/list",
     matchRoutes: ["/apps/vehicles"],
+  },
+  {
+    id: uniqueId(),
+    title: "PayPilot",
+    // QS and Finance both get PayPilot (paypilot_view); the other PayPilot permissions control what they can do in it.
+    slug: "paypilot_view",
+    icon: IconFileInvoice,
+    href: "/apps/paypilot",
+    matchRoutes: ["/apps/paypilot"],
   },
     
   // {
