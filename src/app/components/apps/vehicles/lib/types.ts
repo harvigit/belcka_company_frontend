@@ -750,6 +750,7 @@ export const DOCUMENT_TYPES = [
     'Insurance certificate',
     'MOT certificate',
     'Lease or finance agreement',
+    'PCN',
     'Other',
 ] as const;
 
