@@ -48,6 +48,7 @@ import PermissionGuard from "@/app/auth/PermissionGuard";
 import UserActivity from "../../user-profile-setting/activity";
 import UserContracts from "../../user-profile-setting/contracts";
 import LoginDetails from "../../user-profile-setting/login-details";
+import Certificates from "../../certificates";
 import { usePermissions } from "@/hooks/usePermissions";
 import { hasPermission } from "@/lib/permissions";
 import {
@@ -115,6 +116,7 @@ const TablePagination = () => {
     "Payments",
     "Contracts",
     "Login Details",
+    "Documents",
   ];
 
   const { data: session, update } = useSession();
@@ -130,6 +132,8 @@ const TablePagination = () => {
   // Contracts tab: company admins, or users given the Contracts permission.
   const { permissions } = usePermissions();
   const canManageContracts = user?.user_role_id === 1 || hasPermission(permissions, "contracts");
+  const canViewDocuments = user?.user_role_id === 1 || hasPermission(permissions, "Documents");
+  const canViewTimesheets = user?.user_role_id === 1 || hasPermission(permissions, "Bookkeeper");
 
   const visibleTabs = isReadOnlyUserView
     ? allTabs.filter(
@@ -138,9 +142,14 @@ const TablePagination = () => {
         label === "Payments" ||
         label === "Billing Info",
     )
-    : allTabs.filter((label) => label !== "Contracts" || canManageContracts);
+    : allTabs.filter(
+      (label) =>
+        (label !== "Contracts" || canManageContracts) &&
+        (label !== "Documents" || canViewDocuments),
+    );
   // found by label: its position shifts when the Contracts tab is hidden
   const loginDetailsTab = visibleTabs.indexOf("Login Details");
+  const documentsTab = visibleTabs.indexOf("Documents");
 
   const [phone, setPhone] = useState("");
   const [openIdCard, setOpenIdCard] = useState(false);
@@ -745,8 +754,8 @@ const TablePagination = () => {
                     </Button>
                   )}
 
-                {isReadOnlyUserView && user.user_role_id == 1 && (
-                  <Tooltip title={t("Bookkeeper")} arrow>
+                {(isReadOnlyUserView ? user.user_role_id == 1 : canViewTimesheets) && (
+                  <Tooltip title={t("Timesheets")} arrow>
                     <Button
                       variant="outlined"
                       color="primary"
@@ -1154,6 +1163,11 @@ const TablePagination = () => {
                         active={value === 7 && canManageContracts}
                         canEdit={canModifyUserDetails}
                       />
+                    </Box>
+                    <Box hidden={documentsTab < 0 || value !== documentsTab}>
+                      {documentsTab >= 0 && value === documentsTab && Number(userId) > 0 && (
+                        <Certificates userId={Number(userId)} />
+                      )}
                     </Box>
                     <Box hidden={loginDetailsTab < 0 || value !== loginDetailsTab}>
                       <LoginDetails

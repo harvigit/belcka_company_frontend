@@ -159,6 +159,8 @@ export default function GroupAnalytics({embedded = false}: { embedded?: boolean 
     // undefined = drawer closed; group_id can itself be null ("Unknown group").
     const [usersGroupId, setUsersGroupId] = useState<number | null | undefined>(undefined);
     const [expandedUsers, setExpandedUsers] = useState<Set<number>>(new Set());
+    // Project rows opened in the main table, keyed "groupId-projectId".
+    const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set());
     const [userSearch, setUserSearch] = useState('');
     const [search, setSearch] = useState('');
     const [selectedProjects, setSelectedProjects] = useState<ProjectOption[]>([]);
@@ -421,6 +423,28 @@ export default function GroupAnalytics({embedded = false}: { embedded?: boolean 
         });
     };
 
+    const projectKey = (groupId: number | null, projectId: number | null) =>
+        `${groupId ?? 'none'}-${projectId ?? 'none'}`;
+
+    const toggleProject = (key: string) => {
+        setExpandedProjects((prev) => {
+            const next = new Set(prev);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
+            return next;
+        });
+    };
+
+    // Users of a group who worked on the project, with that project's amounts only.
+    const projectUsers = (group: GroupSpend, projectId: number | null) =>
+        group.users
+            .map((u) => {
+                const project = u.projects.find((p) => p.project_id === projectId);
+                return project ? {...u, ...sumAmounts([project])} : null;
+            })
+            .filter((u): u is UserSpend => u !== null)
+            .sort(byGross);
+
     const toggleGroup = (groupId: number | null) => {
         setExpanded((prev) => {
             const next = new Set(prev);
@@ -649,28 +673,71 @@ export default function GroupAnalytics({embedded = false}: { embedded?: boolean 
                                                     ))}
                                                 </TableRow>
                                                 {isOpen &&
-                                                    group.projects.map((project) => (
-                                                        <TableRow
-                                                            key={`${group.group_id}-${project.project_id ?? 'none'}`}>
-                                                            <TableCell/>
-                                                            <TableCell sx={{pl: 4, color: 'text.secondary'}}>
-                                                                {project.project_name}
-                                                            </TableCell>
-                                                            <TableCell sx={{color: 'text.secondary'}}>
-                                                                {project.project_code || '-'}
-                                                            </TableCell>
-                                                            <TableCell/>
-                                                            {amountColumns.map((col) => (
-                                                                <TableCell
-                                                                    key={col.key}
-                                                                    align="right"
-                                                                    sx={{whiteSpace: 'nowrap', color: 'text.secondary'}}
+                                                    group.projects.map((project) => {
+                                                        const key = projectKey(group.group_id, project.project_id);
+                                                        const isProjectOpen = expandedProjects.has(key);
+                                                        const workers = projectUsers(group, project.project_id);
+                                                        return (
+                                                            <Fragment key={key}>
+                                                                <TableRow
+                                                                    hover
+                                                                    onClick={() => toggleProject(key)}
+                                                                    sx={{cursor: 'pointer'}}
                                                                 >
-                                                                    {cellMoney(project[col.key])}
-                                                                </TableCell>
-                                                            ))}
-                                                        </TableRow>
-                                                    ))}
+                                                                    <TableCell/>
+                                                                    <TableCell sx={{pl: 4, color: 'text.secondary'}}>
+                                                                        <Stack direction="row" alignItems="center" spacing={0.5}>
+                                                                            {isProjectOpen ? <IconChevronDown size={14}/> :
+                                                                                <IconChevronRight size={14}/>}
+                                                                            <span>{project.project_name}</span>
+                                                                        </Stack>
+                                                                    </TableCell>
+                                                                    <TableCell sx={{color: 'text.secondary'}}>
+                                                                        {project.project_code || '-'}
+                                                                    </TableCell>
+                                                                    <TableCell align="right" sx={{color: 'text.secondary'}}>
+                                                                        {workers.length}
+                                                                    </TableCell>
+                                                                    {amountColumns.map((col) => (
+                                                                        <TableCell
+                                                                            key={col.key}
+                                                                            align="right"
+                                                                            sx={{whiteSpace: 'nowrap', color: 'text.secondary'}}
+                                                                        >
+                                                                            {cellMoney(project[col.key])}
+                                                                        </TableCell>
+                                                                    ))}
+                                                                </TableRow>
+                                                                {isProjectOpen &&
+                                                                    workers.map((u) => (
+                                                                        <TableRow key={`${key}-${u.user_id}`}>
+                                                                            <TableCell/>
+                                                                            <TableCell sx={{pl: 8}}>
+                                                                                <Stack direction="row" alignItems="center" spacing={1}>
+                                                                                    <Avatar
+                                                                                        src={u.user_image ?? ''}
+                                                                                        alt={u.user_name}
+                                                                                        sx={{width: 24, height: 24}}
+                                                                                    />
+                                                                                    <Typography variant="body2">{u.user_name}</Typography>
+                                                                                </Stack>
+                                                                            </TableCell>
+                                                                            <TableCell/>
+                                                                            <TableCell/>
+                                                                            {amountColumns.map((col) => (
+                                                                                <TableCell
+                                                                                    key={col.key}
+                                                                                    align="right"
+                                                                                    sx={{whiteSpace: 'nowrap', color: 'text.secondary', fontSize: 12}}
+                                                                                >
+                                                                                    {cellMoney(u[col.key])}
+                                                                                </TableCell>
+                                                                            ))}
+                                                                        </TableRow>
+                                                                    ))}
+                                                            </Fragment>
+                                                        );
+                                                    })}
                                             </Fragment>
                                         );
                                     })}

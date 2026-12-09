@@ -220,7 +220,13 @@ const StatusChip = ({ status }: { status: string }) => {
   );
 };
 
-const Certificates = () => {
+type CertificatesProps = {
+  // Set when embedded on a user's profile: the list is locked to that user.
+  userId?: number;
+};
+
+const Certificates = ({ userId: profileUserId }: CertificatesProps = {}) => {
+  const isProfileView = Number(profileUserId) > 0;
   const session = useSession();
   const user = session.data?.user as User & {
     company_id?: number | null;
@@ -233,8 +239,12 @@ const Certificates = () => {
   const [startDate, setStartDate] = useState<Date | null>(week.from);
   const [endDate, setEndDate] = useState<Date | null>(week.to);
   const [users, setUsers] = useState<CompanyUser[]>([]);
-  const [appliedUserId, setAppliedUserId] = useState(0);
-  const [tempUserId, setTempUserId] = useState(0);
+  const [appliedUserId, setAppliedUserId] = useState(
+    isProfileView ? Number(profileUserId) : 0,
+  );
+  const [tempUserId, setTempUserId] = useState(
+    isProfileView ? Number(profileUserId) : 0,
+  );
   const [filterOpen, setFilterOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
@@ -481,6 +491,12 @@ const Certificates = () => {
     fetchDashboard();
   }, [companyId, appliedUserId]);
 
+  useEffect(() => {
+    if (!isProfileView) return;
+    setAppliedUserId(Number(profileUserId));
+    setTempUserId(Number(profileUserId));
+  }, [isProfileView, profileUserId]);
+
   const {
     table,
     pagination,
@@ -648,7 +664,9 @@ const Certificates = () => {
     }
   };
 
-  const hasActiveFilters = appliedUserId > 0;
+  const hasActiveFilters = !isProfileView && appliedUserId > 0;
+  // Uploads are saved for the signed-in user, so on someone else's profile only viewing is allowed.
+  const canUpload = !isProfileView || Number(profileUserId) === Number(user?.id);
   const visibleColCount =
     table.getVisibleLeafColumns().length || columns.length;
   const simpleColumns = table.getVisibleLeafColumns().map((column) => ({
@@ -666,11 +684,16 @@ const Certificates = () => {
     column.getIsVisible(),
   );
 
+  // The profile page already guards access and only shows this tab when allowed.
+  const Guard: React.ElementType = isProfileView ? React.Fragment : PermissionGuard;
+  const guardProps = isProfileView ? {} : { permission: "Documents" };
+
   return (
-    <PermissionGuard permission="Documents">
+    <Guard {...guardProps}>
       <Box
         sx={{
-          height: "calc(100vh - 100px)",
+          height: isProfileView ? "calc(100vh - 260px)" : "calc(100vh - 100px)",
+          minHeight: isProfileView ? 480 : undefined,
           display: "flex",
           flexDirection: "column",
         }}
@@ -716,16 +739,18 @@ const Certificates = () => {
                   ),
                 }}
               />
-              <Button
-                variant="contained"
-                onClick={() => {
-                  setTempUserId(appliedUserId);
-                  setFilterOpen(true);
-                }}
-                sx={{ mt: { xs: 1, sm: 0 }, minWidth: "40px", px: 1 }}
-              >
-                <IconFilter width={18} />
-              </Button>
+              {!isProfileView && (
+                <Button
+                  variant="contained"
+                  onClick={() => {
+                    setTempUserId(appliedUserId);
+                    setFilterOpen(true);
+                  }}
+                  sx={{ mt: { xs: 1, sm: 0 }, minWidth: "40px", px: 1 }}
+                >
+                  <IconFilter width={18} />
+                </Button>
+              )}
               {hasActiveFilters && (
                 <Button
                   color="error"
@@ -756,18 +781,20 @@ const Certificates = () => {
                   <IconEye size={20} />
                 </IconButton>
               </Tooltip>
-              <Button
-                variant="contained"
-                startIcon={<IconPlus size={18} />}
-                onClick={() => setUploadOpen(true)}
-                sx={{
-                  textTransform: "none",
-                  borderRadius: "8px",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                Upload certificate
-              </Button>
+              {canUpload && (
+                <Button
+                  variant="contained"
+                  startIcon={<IconPlus size={18} />}
+                  onClick={() => setUploadOpen(true)}
+                  sx={{
+                    textTransform: "none",
+                    borderRadius: "8px",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Upload document
+                </Button>
+              )}
             </Box>
           </Stack>
 
@@ -1426,7 +1453,7 @@ const Certificates = () => {
           onClose={() => setPreviewOpen(false)}
         />
       </Box>
-    </PermissionGuard>
+    </Guard>
   );
 };
 

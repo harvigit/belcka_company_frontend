@@ -68,6 +68,17 @@ const PermitsTab: React.FC<PermitsTabProps> = ({vehicle, permits, readOnly, onAd
                             ),
                         },
                         {header: 'Reference', render: (p) => p.reference || '-'},
+                        {
+                            header: 'Driver',
+                            render: (p) =>
+                                p.driver ? (
+                                    <Typography variant="body2">
+                                        <PersonInline name={p.driver} image={p.driver_image} />
+                                    </Typography>
+                                ) : (
+                                    '-'
+                                ),
+                        },
                         {header: 'Valid', render: (p) => `${formatDate(p.valid_from)} – ${formatDate(p.valid_until)}`},
                         {
                             header: 'Status',

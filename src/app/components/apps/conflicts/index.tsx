@@ -30,7 +30,6 @@
     
     // Sub-components
     import TimesheetConflicts from './sections/timesheet-conflicts';
-    import BillingConflicts from './sections/billing-conflicts';
     import TeamConflicts from './sections/team-conflicts';
     import StoreConflicts from './sections/store-conflicts';
     import HealthSafetyConflicts from './sections/health-safety-conflicts';
@@ -56,7 +55,7 @@ import { User } from 'next-auth';
         account_id_conflicts?: { count: number; data: AccountIdConflict[] };
         collect_conflicts?: { count: number; data: CollectConflict[] };
         timesheet_conflicts: { count: number; data: TimesheetConflict[] };
-        billing_conflicts: { count: number; data: BillingConflict[] };
+        billing_conflicts?: { count: number; data: BillingConflict[] };
         team_conflicts: { count: number; data: TeamConflict[] };
         health_safety_conflicts: { count: number; data: HealthSafetyConflict[] };
         store_conflicts: {
@@ -173,7 +172,6 @@ import { User } from 'next-auth';
             user: data?.user_conflicts?.count ?? 0,
             account: data?.account_id_conflicts?.count ?? 0,
             timesheet: data?.timesheet_conflicts.count ?? 0,
-            billing: data?.billing_conflicts.count ?? 0,
             team: data?.team_conflicts.count ?? 0,
             health: data?.health_safety_conflicts.count ?? 0,
             store: (data?.store_conflicts.qty_conflicts.count ?? 0) + (data?.store_conflicts.amount_conflicts.count ?? 0),
@@ -181,16 +179,16 @@ import { User } from 'next-auth';
             total: data?.total_conflicts ?? 0,
         }), [data]);
     
+        // value is the section index used by showSection(); 4 (Billing) was removed.
         const tabs = useMemo(() => [
-            { label: 'All', count: counts.total, color: '#5D87FF' },
-            { label: 'User', count: counts.user, color: '#5D87FF' },
-            { label: 'Account ID', count: counts.account, color: '#EC4899' },
-            { label: 'Timesheet', count: counts.timesheet, color: '#F59E0B' },
-            { label: 'Billing', count: counts.billing, color: '#6366F1' },
-            { label: 'Team', count: counts.team, color: '#8B5CF6' },
-            { label: 'H&S', count: counts.health, color: '#EF4444' },
-            { label: 'Store', count: counts.store, color: '#0891B2' },
-            { label: 'Collect', count: counts.collect, color: '#F97316' },
+            { value: 0, label: 'All', count: counts.total, color: '#5D87FF' },
+            { value: 1, label: 'User', count: counts.user, color: '#5D87FF' },
+            { value: 2, label: 'Account ID', count: counts.account, color: '#EC4899' },
+            { value: 3, label: 'Timesheet', count: counts.timesheet, color: '#F59E0B' },
+            { value: 5, label: 'Team', count: counts.team, color: '#8B5CF6' },
+            { value: 6, label: 'H&S', count: counts.health, color: '#EF4444' },
+            { value: 7, label: 'Store', count: counts.store, color: '#0891B2' },
+            { value: 8, label: 'Collect', count: counts.collect, color: '#F97316' },
         ], [counts]);
     
         const allStoreConflicts = useMemo(() => [
@@ -243,8 +241,8 @@ import { User } from 'next-auth';
                             '& .MuiTabs-indicator': { bgcolor: '#6366F1', height: 2 },
                         }}
                     >
-                        {tabs.map((t, i) => (
-                            <Tab key={i} label={<TabLabel label={t.label} count={t.count} color={t.color} />} />
+                        {tabs.map((t) => (
+                            <Tab key={t.value} value={t.value} label={<TabLabel label={t.label} count={t.count} color={t.color} />} />
                         ))}
                     </Tabs>
                 </Box>
@@ -297,21 +295,6 @@ import { User } from 'next-auth';
                                         data={data.timesheet_conflicts.data}
                                         startDate={startStr}
                                         endDate={endStr}
-                                        searchTerm={searchTerm}
-                                        onResolved={handleResolved}
-                                    />
-                                </SectionShell>
-                            )}
-    
-                            {showSection(4) && (
-                                <SectionShell
-                                    icon={<IconCreditCard size={16} color="#6366F1" />}
-                                    title="Billing Conflicts"
-                                    count={counts.billing}
-                                    accent="#6366F1"
-                                >
-                                    <BillingConflicts
-                                        data={data.billing_conflicts.data}
                                         searchTerm={searchTerm}
                                         onResolved={handleResolved}
                                     />

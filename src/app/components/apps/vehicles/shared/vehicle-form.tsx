@@ -1,7 +1,7 @@
 'use client';
 import React from 'react';
 import dayjs from 'dayjs';
-import {Alert, Box, MenuItem, Stack, ToggleButton, ToggleButtonGroup, Typography} from '@mui/material';
+import {Box, MenuItem, Stack, ToggleButton, ToggleButtonGroup, Typography} from '@mui/material';
 import CustomTextField from '@/app/components/forms/theme-elements/CustomTextField';
 import FormDrawer from '../../inventory-new/shared/FormDrawer';
 import FormField from '../../inventory-new/shared/FormField';
@@ -244,36 +244,32 @@ const VehicleDrawer: React.FC<VehicleDrawerProps> = ({
                 />
             </FormField>
 
-            <SectionTitle>Due dates</SectionTitle>
-            {isPrivate && (
-                <Alert severity="info">
-                    Private cars only need a valid MOT. Insurance, road tax and service are not tracked.
-                </Alert>
-            )}
-            <Stack direction="row" spacing={2}>
-                {dateField('mot_due', 'MOT until', 'New car: when its first MOT is due')}
-                {isPrivate ? <Box flex={1} /> : dateField('insurance_due', 'Insurance until', 'End date on the certificate')}
-            </Stack>
+            {/* a private car only keeps its notes */}
             {!isPrivate && (
-                <Stack direction="row" spacing={2}>
-                    {dateField('tax_due', 'Road tax until', 'From the DVLA tax reminder')}
-                    <Box flex={1} />
-                </Stack>
-            )}
-            {!isPrivate && (
-                <Typography variant="caption" color="textSecondary">
-                    The next service is worked out from the last service and the fleet service rule.
-                </Typography>
-            )}
+                <>
+                    <SectionTitle>Due dates</SectionTitle>
+                    <Stack direction="row" spacing={2}>
+                        {dateField('mot_due', 'MOT until', 'New car: when its first MOT is due')}
+                        {dateField('insurance_due', 'Insurance until', 'End date on the certificate')}
+                    </Stack>
+                    <Stack direction="row" spacing={2}>
+                        {dateField('tax_due', 'Road tax until', 'From the DVLA tax reminder')}
+                        <Box flex={1} />
+                    </Stack>
+                    <Typography variant="caption" color="textSecondary">
+                        The next service is worked out from the last service and the fleet service rule.
+                    </Typography>
 
-            <SectionTitle>Other</SectionTitle>
-            <FormField label="GPS tracker number" hint="Optional">
-                <CustomTextField
-                    value={formData.gps_tracker}
-                    onChange={(e: any) => set('gps_tracker', e.target.value.slice(0, 40))}
-                    fullWidth
-                />
-            </FormField>
+                    <SectionTitle>Other</SectionTitle>
+                    <FormField label="GPS tracker number" hint="Optional">
+                        <CustomTextField
+                            value={formData.gps_tracker}
+                            onChange={(e: any) => set('gps_tracker', e.target.value.slice(0, 40))}
+                            fullWidth
+                        />
+                    </FormField>
+                </>
+            )}
             <FormField label="Notes" hint="Optional">
                 <CustomTextField
                     value={formData.notes}

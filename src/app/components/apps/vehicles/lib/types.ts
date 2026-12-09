@@ -684,6 +684,9 @@ export interface ParkingPermit {
     zone: string;
     issuer: string;
     reference: string;
+    // the vehicle's driver on valid_from
+    driver?: string;
+    driver_image?: string | null;
     valid_from: string;
     valid_until: string;
     status: PermitStatus;

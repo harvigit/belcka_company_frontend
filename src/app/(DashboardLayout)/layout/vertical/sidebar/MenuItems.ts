@@ -4,7 +4,6 @@ import {
   IconBasket,
   IconCategory,
   IconClock,
-  IconCurrencyDollar,
   IconDatabase,
   IconFiles,
   IconInfoCircle,
@@ -84,13 +83,6 @@ const MenuItems: NavGroup[] = [
     slug: "time_tracking",
     icon: IconReport,
     href: "/apps/time-tracking/list",
-  },
-  {
-    id: uniqueId(),
-    title: "Payments",
-    slug: "payments",
-    icon: IconCurrencyDollar,
-    href: "/apps/payments/index",
   },
   // {
   //   id: uniqueId(),
@@ -172,7 +164,7 @@ const MenuItems: NavGroup[] = [
   },
   {
     id: uniqueId(),
-    title: "Certificates",
+    title: "Documents",
     slug: "documents",
     icon: IconCertificate,
     href: "/apps/certificates",

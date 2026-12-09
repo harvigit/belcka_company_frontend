@@ -153,7 +153,7 @@ const PermitsPage: React.FC = () => {
             if (filters.state && state !== filters.state) return false;
             if (filters.vehicle && String(p.vehicle_id) !== filters.vehicle) return false;
             if (!term) return true;
-            return [p.registration ?? '', p.zone, p.issuer, p.reference, p.requested_by]
+            return [p.registration ?? '', p.zone, p.issuer, p.reference, p.driver ?? '', p.requested_by]
                 .join(' ')
                 .toLowerCase()
                 .includes(term);
@@ -175,6 +175,7 @@ const PermitsPage: React.FC = () => {
                     'Registration',
                     'Zone / car park',
                     'Issued by',
+                    'Driver',
                     'Reference',
                     'Valid from',
                     'Valid until',
@@ -185,6 +186,7 @@ const PermitsPage: React.FC = () => {
                     p.registration ?? '',
                     p.zone,
                     p.issuer,
+                    p.driver ?? '',
                     p.reference,
                     formatDate(p.valid_from),
                     formatDate(p.valid_until),
@@ -224,6 +226,19 @@ const PermitsPage: React.FC = () => {
                     <Typography variant="caption" color="textSecondary">
                         {row.original.issuer}
                     </Typography>
+                </Box>
+            ),
+        }),
+        columnHelper.accessor((p) => p.driver ?? '', {
+            id: 'driver',
+            header: 'Driver',
+            cell: ({row}) => (
+                <Box sx={{pl: 1}}>
+                    {row.original.driver ? (
+                        <DriverName name={row.original.driver} image={row.original.driver_image} />
+                    ) : (
+                        <Typography className="f-14">-</Typography>
+                    )}
                 </Box>
             ),
         }),
