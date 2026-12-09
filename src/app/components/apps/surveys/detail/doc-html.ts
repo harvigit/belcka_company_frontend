@@ -63,7 +63,8 @@ body{font-family:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI"
 .rp-co{font-weight:800;font-size:17px;letter-spacing:-.01em}
 .rp-cover{padding-top:70px}
 .rp-cover .rp-kick{margin-top:110px;font-size:12px;font-weight:800;letter-spacing:.14em;color:#1d4ed8}
-.rp-cover h1{font-size:40px;line-height:1.12;margin:14px 0 10px;letter-spacing:-.02em}
+.rp-cover h1{font-size:40px;line-height:1.12;margin:14px 0 10px;letter-spacing:-.02em;overflow-wrap:anywhere}
+.rp-cover h1.long{font-size:30px}
 .rp-sub{color:#4b5563;font-size:15px}
 .rp-bar{display:block;width:64px;height:5px;border-radius:9px;background:#1d4ed8;margin:26px 0 30px}
 .rp-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}
@@ -87,7 +88,8 @@ body{font-family:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI"
 .rp-t th{background:#0f2342;color:#fff;text-align:left;font-size:12px;padding:11px 12px}
 .rp-t td{padding:12px;border-bottom:1px solid #e5e9f0}
 .rp-t .r{text-align:right}
-.rp-t td.m{color:#6b7280}
+.rp-t td.m{color:#6b7280;font-size:11.5px}
+.rp-t td:nth-child(2){min-width:120px;overflow-wrap:anywhere}
 .rp-t tbody tr:nth-child(even) td{background:#f8fafc}
 .rp-t tr.t td{background:#e8edf6 !important;font-weight:800}
 .rp-page h4{margin:24px 0 10px;font-size:14px}
@@ -109,17 +111,23 @@ body{font-family:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI"
 .rp-card{border:1px solid #e2e7f0;border-radius:8px;padding:10px 10px 12px;break-inside:avoid}
 .rp-ph{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
 .rp-ph img{width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;border-radius:4px;display:block;background:#eef2f7;border:1px solid #e2e7f0}
-.rp-img.none{height:44px;border-radius:4px;display:flex;align-items:center;justify-content:center;background:#f4f6fa;color:#9aa4b2;font-size:11.5px}
-.rp-ct{margin:10px 0 6px;font-size:14px}
+.rp-img.none{height:32px;border-radius:4px;display:flex;align-items:center;justify-content:center;background:#f4f6fa;color:#9aa4b2;font-size:11.5px}
+.rp-ct{margin:10px 0 6px;font-size:14px;overflow-wrap:anywhere}
 .rp-ct b{color:#1d4ed8}
 .rp-g{color:#6b7280}
-.rp-card p{color:#4b5563;font-size:12px;margin-top:6px}
+.rp-card p{color:#4b5563;font-size:12px;margin-top:6px;overflow-wrap:anywhere}
 @page{size:A4;margin:0}
 @media print{
   body{background:#fff}
   .doc-a4{box-shadow:none;margin:0;max-width:none;border-radius:0;padding:14mm 12mm}
   .rp{padding:0;gap:0}
-  .rp-page{max-width:none;width:210mm;min-height:297mm;box-shadow:none;margin:0;break-after:page}
+  .rp-page{max-width:none;width:auto;min-height:0;padding:0 .6mm;box-shadow:none;margin:0;break-after:page}
+  .rp-page:last-child{break-after:auto}
+  .rp-hd,.rp-foot{display:none}
+  .rp-cover{padding-top:8mm}
+  .rp-cover .rp-kick{margin-top:70px}
+  .rp-rh,.rp-page h4{break-inside:avoid;break-after:avoid}
+  .rp-t tr,.rp-stats,.rp-cards>div{break-inside:avoid}
   .doc-t tr{break-inside:avoid}
 }
 @media (max-width:700px){.doc-meta{grid-template-columns:repeat(2,1fr)}.rp-grid,.rp-cards{grid-template-columns:1fr}}
@@ -145,21 +153,36 @@ function reportBody(x: ReportSnap, meta: DocMeta) {
   const hd = `<div class="rp-hd"><b>${esc((x.address || "").toUpperCase())}</b><span>Photo survey report &nbsp;|&nbsp; ${esc(day)}</span></div>`;
   const ft = (n: number) => `<div class="rp-foot"><span>${co}</span><span>${n === 1 ? esc(stampText(meta)) : `Page ${n} of ${N}`}</span></div>`;
   const chip = (st: string) => `<span class="rp-ch ${RP_ST[st][1]}">${RP_ST[st][0]}</span>`;
+  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+  // first few element names, each kept short, so a big area stays one or two lines
   const list = (r: { items: ReportItem[] }) => {
     const u = r.items.map((i) => i.el);
-    return esc(u.slice(0, 4).join(", ") + (u.length > 4 ? ` +${u.length - 4} more` : ""));
+    return esc(u.slice(0, 3).map((e) => cut(e, 28)).join(", ") + (u.length > 3 ? ` +${u.length - 3} more` : ""));
   };
+  // Printed (PDF): the header and footer sit in the page margins, so every sheet gets them, even when an area runs over
+  // several sheets, and "Page X of Y" counts real sheets. Area sheets name their area in the header.
+  const cs = (v: string) => `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/</g, "\\3C ").replace(/[\r\n]+/g, " ")}"`;
+  const mb = 'font-family:"Plus Jakarta Sans",-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:8pt;color:#6b7280';
+  const pageCss = `<style>
+@page{margin:18mm 12mm 17mm;
+  @top-left{content:${cs(cut((x.address || x.title || "").toUpperCase(), 80))};${mb};font-weight:700;color:#0f1d33;vertical-align:bottom;padding-bottom:2.5mm;margin-bottom:5mm;border-bottom:.3mm solid #e5e9f0}
+  @top-right{content:${cs(`Photo survey report  |  ${day}`)};${mb};text-align:right;white-space:nowrap;vertical-align:bottom;padding-bottom:2.5mm;margin-bottom:5mm;border-bottom:.3mm solid #e5e9f0}
+  @bottom-left{content:${cs(x.company || "Belcka")};${mb};vertical-align:top;padding-top:2.5mm;margin-top:5mm;border-top:.3mm solid #e5e9f0}
+  @bottom-right{content:"Page " counter(page) " of " counter(pages);${mb};text-align:right;white-space:nowrap;vertical-align:top;padding-top:2.5mm;margin-top:5mm;border-top:.3mm solid #e5e9f0}}
+@page:first{@top-left{content:none;border:0}@top-right{content:none;border:0}@bottom-right{content:${cs(stampText(meta))}}}
+${rooms.map((r, n) => `@page a${n + 1}{@top-right{content:${cs(`${n + 1}. ${cut(r.name, 40)}  |  Photo survey report`)}}}\n.rp-a${n + 1}{page:a${n + 1}}`).join("\n")}
+</style>`;
   const areaSt = (r: (typeof rooms)[number]) =>
     r.issues ? `<span class="rp-ch bad">${r.issues} ${r.issues === 1 ? "work" : "works"}</span>` : r.done < r.items.length ? '<span class="rp-ch pend">Not complete</span>' : '<span class="rp-ch ok">No works</span>';
   const cover = `<div class="rp-page rp-cover"><div class="rp-co">${co}</div>
-    <div class="rp-kick">PHOTO SURVEY REPORT · ${esc(x.ref)}</div><h1>${esc(x.address)}</h1><div class="rp-sub">${esc(x.title)}${x.project ? ` · ${esc(x.project)}` : ""}</div><i class="rp-bar"></i>
+    <div class="rp-kick">PHOTO SURVEY REPORT · ${esc(x.ref)}</div><h1${(x.address || "").length > 70 ? ' class="long"' : ""}>${esc(x.address || x.title)}</h1><div class="rp-sub">${x.address ? esc(x.title) : ""}${x.project ? `${x.address ? " · " : ""}${esc(x.project)}` : ""}</div><i class="rp-bar"></i>
     <div class="rp-cards"><div><small>PROPERTY</small><b>${esc(x.address || "–")}</b></div><div><small>SURVEY DATE</small><b>${esc(longDate(x.date))}</b></div>
       <div><small>SURVEYED BY</small><b>${esc(x.surveyor || "–")}</b></div><div><small>WORKS REQUIRED</small><b>${tot.issues} <span>across ${rooms.filter((r) => r.issues).length} area(s)</span></b></div></div>
     ${x.pd ? `<p class="rp-note">Property detail: ${esc(x.pd)}</p>` : ""}${ft(1)}</div>`;
   const summary = `<div class="rp-page">${hd}<h2>Survey summary</h2><p class="rp-lead">Every area surveyed, with the photos taken and the works recorded in each. This report has no prices.</p>
     <div class="rp-stats"><div><b>${tot.issues}</b><span>Works required</span></div><div><b>${rooms.length}</b><span>Areas surveyed</span></div><div><b>${tot.done}/${tot.els}</b><span>Elements inspected</span></div><div><b>${tot.photos}</b><span>Photos recorded</span></div></div>
     <table class="rp-t"><thead><tr><th>#</th><th>Area</th><th>Elements</th><th class="r">Photos</th><th class="r">Works</th><th>Status</th></tr></thead><tbody>
-      ${rooms.map((r, n) => `<tr><td>${n + 1}</td><td><b>${esc(r.name)}</b></td><td class="m">${list(r)}</td><td class="r">${r.photos}</td><td class="r">${r.issues}</td><td>${areaSt(r)}</td></tr>`).join("")}
+      ${rooms.length ? "" : '<tr><td></td><td colspan="5" class="m">No areas surveyed yet.</td></tr>'}${rooms.map((r, n) => `<tr><td>${n + 1}</td><td><b>${esc(r.name)}</b></td><td class="m">${list(r)}</td><td class="r">${r.photos}</td><td class="r">${r.issues}</td><td>${areaSt(r)}</td></tr>`).join("")}
       <tr class="t"><td></td><td>Total</td><td></td><td class="r">${tot.photos}</td><td class="r">${tot.issues}</td><td></td></tr></tbody></table>
     <h4>Condition key</h4><div class="rp-key">${Object.keys(RP_ST).map(chip).join("")}</div>${ft(2)}</div>`;
   const card = (i: ReportItem, no: string) => {
@@ -181,11 +204,11 @@ function reportBody(x: ReportSnap, meta: DocMeta) {
   };
   const areas = rooms
     .map(
-      (r, n) => `<div class="rp-page">${hd}<div class="rp-rh"><span class="rp-n">${n + 1}</span><div><b>${esc(r.name)}</b><small>${list(r)}</small></div><div class="rp-rc"><b>${r.issues} ${r.issues === 1 ? "work" : "works"}</b> | ${r.photos} ${r.photos === 1 ? "photo" : "photos"}</div></div>
+      (r, n) => `<div class="rp-page rp-a${n + 1}">${hd}<div class="rp-rh"><span class="rp-n">${n + 1}</span><div><b>${esc(r.name)}</b><small>${list(r)}</small></div><div class="rp-rc"><b>${r.issues} ${r.issues === 1 ? "work" : "works"}</b> | ${r.photos} ${r.photos === 1 ? "photo" : "photos"}</div></div>
     <div class="rp-grid">${r.items.map((i, k) => card(i, `${n + 1}.${k + 1}`)).join("") || '<p class="rp-lead">No elements in this area.</p>'}</div>${ft(n + 3)}</div>`,
     )
     .join("");
-  return `<div class="rp">${cover}${summary}${areas}</div>`;
+  return `${pageCss}<div class="rp">${cover}${summary}${areas}</div>`;
 }
 
 // ---------- Priced SOW ----------
