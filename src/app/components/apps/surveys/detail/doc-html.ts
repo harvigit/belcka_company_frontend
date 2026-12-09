@@ -107,11 +107,9 @@ body{font-family:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI"
 .rp-rc b{font-size:13px}
 .rp-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .rp-card{border:1px solid #e2e7f0;border-radius:8px;padding:10px 10px 12px;break-inside:avoid}
-.rp-img{height:170px;border-radius:4px;overflow:hidden;background:#eef2f7}
-.rp-img img{width:100%;height:100%;object-fit:cover;display:block}
-.rp-img.none{height:44px;display:flex;align-items:center;justify-content:center;background:#f4f6fa;color:#9aa4b2;font-size:11.5px}
-.rp-more{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
-.rp-more img{width:48px;height:48px;object-fit:cover;border-radius:4px;display:block}
+.rp-ph{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.rp-ph img{width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;border-radius:4px;display:block;background:#eef2f7;border:1px solid #e2e7f0}
+.rp-img.none{height:44px;border-radius:4px;display:flex;align-items:center;justify-content:center;background:#f4f6fa;color:#9aa4b2;font-size:11.5px}
 .rp-ct{margin:10px 0 6px;font-size:14px}
 .rp-ct b{color:#1d4ed8}
 .rp-g{color:#6b7280}
@@ -176,7 +174,7 @@ function reportBody(x: ReportSnap, meta: DocMeta) {
             : "Not inspected yet";
     return `<div class="rp-card">${
       ph.length
-        ? `<div class="rp-img"><img src="${esc(ph[0])}" alt=""></div>${ph.length > 1 ? `<div class="rp-more">${ph.slice(1).map((p) => `<img src="${esc(p)}" alt="">`).join("")}</div>` : ""}`
+        ? `<div class="rp-ph">${ph.map((p) => `<img src="${esc(p)}" alt="">`).join("")}</div>`
         : '<div class="rp-img none">No photo</div>'
     }
       <div class="rp-ct"><b>${no}</b> ${i.grp ? `<span class="rp-g">${esc(i.grp)} › </span>` : ""}${esc(i.el)}</div>${chip(i.state)}<p>${desc}</p></div>`;
