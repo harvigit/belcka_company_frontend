@@ -28,12 +28,22 @@ const parseCsv = (text: string): string[][] => {
     return rows.filter((r) => r.some((x) => x.trim()));
 };
 
-// 2026-01-31 or 31/01/2026
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+// 2026-01-31, or day first as Excel re-saves it: 31/01/2026, 31-01-26, 31.01.2026, 31-Jan-26, 31 January 2026.
 const isoDate = (s: string) => {
     const t = s.trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
-    const m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
+    let y: number, mo: number, d: number;
+    let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (m) [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    else if ((m = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/))) [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    else if ((m = t.match(/^(\d{1,2})[\s/.-]([a-z]{3,9})[\s/.-](\d{2}|\d{4})$/i))) {
+        [d, mo, y] = [Number(m[1]), MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1, Number(m[3])];
+    } else return null;
+    if (y < 100) y += 2000;
+    const date = new Date(Date.UTC(y, mo - 1, d));
+    if (!mo || date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
+    return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 };
 
 const COLUMNS = ['invoice_no', 'customer', 'issue_date', 'due_date', 'net', 'vat', 'description', 'po_number'];
@@ -67,7 +77,7 @@ const ImportDialog = ({open, onClose, onDone, customers}: {open: boolean; onClos
             const vat = toPence(col(r, 'vat') || '0');
             if (!col(r, 'invoice_no')) errs.push(`Row ${n}: invoice number missing.`);
             else if (!customer) errs.push(`Row ${n}: customer "${name}" not found. Add it in Customers first.`);
-            else if (!issue || due === null) errs.push(`Row ${n}: dates must be YYYY-MM-DD or DD/MM/YYYY.`);
+            else if (!issue || due === null) errs.push(`Row ${n}: dates must be day first, like 31/01/2026, or 2026-01-31.`);
             else if (net === null || vat === null) errs.push(`Row ${n}: net and VAT must be amounts like 1200.00.`);
             else
                 out.push({
