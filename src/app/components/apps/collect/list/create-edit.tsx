@@ -68,6 +68,23 @@ type PendingFile = {
   file: File;
   src: string;
   isPdf: boolean;
+  // Set once a scan uploaded the file: the server keeps it, so scanning again and saving
+  // send this token instead of the photo (each photo is uploaded once).
+  token?: string;
+};
+
+// Files that have a token go as file_tokens entries, the others as uploads (null entries).
+const appendReceiptFiles = (
+  fd: FormData,
+  list: PendingFile[],
+  useTokens: boolean,
+) => {
+  const tokens = list.map((p) => {
+    if (useTokens && p.token) return p.token;
+    fd.append("files", p.file);
+    return null;
+  });
+  fd.append("file_tokens", JSON.stringify(tokens));
 };
 
 // A receipt file already saved on the collect (detail `attachments`).
@@ -228,6 +245,12 @@ const mapCollectItem = (row: any) => ({
     row.line_total ??
     lineTotal(row.qty, row.unit_price ?? row.price),
 });
+
+// The list with the saved option added when the list does not have it.
+const withSavedOption = (list: any[], saved: any | null) =>
+  saved && !list.some((option) => Number(option.id) === Number(saved.id))
+    ? [...list, saved]
+    : list;
 
 const TILE_SIZE = 88;
 
@@ -413,18 +436,38 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
     invoice_number: null,
   });
 
-  const [projects, setProjects] = useState<any[]>([]);
-  const [addresses, setAddresses] = useState<any[]>([]);
-  const [suppliers, setSuppliers] = useState<any[]>([]);
+  const [projectList, setProjects] = useState<any[]>([]);
+  const [addressList, setAddresses] = useState<any[]>([]);
+  const [supplierList, setSuppliers] = useState<any[]>([]);
+  // expense/get-resources lists active projects and open cases only: the collect being
+  // edited keeps its own project, case and supplier as options even when they are not listed.
+  const [savedOptions, setSavedOptions] = useState<{
+    project: any | null;
+    address: any | null;
+    supplier: any | null;
+  }>({ project: null, address: null, supplier: null });
+  const projects = useMemo(
+    () => withSavedOption(projectList, savedOptions.project),
+    [projectList, savedOptions.project],
+  );
+  const addresses = useMemo(
+    () => withSavedOption(addressList, savedOptions.address),
+    [addressList, savedOptions.address],
+  );
+  const suppliers = useMemo(
+    () => withSavedOption(supplierList, savedOptions.supplier),
+    [supplierList, savedOptions.supplier],
+  );
+  // Cases of the selected project (none until a project is picked).
   const projectCases = useMemo(
     () =>
-      formData.address_id
+      formData.project_id
         ? addresses.filter(
             (address) =>
-              Number(address.id) === Number(formData.address_id),
+              Number(address.project_id) === Number(formData.project_id),
           )
-        : addresses,
-    [addresses, formData.address_id],
+        : [],
+    [addresses, formData.project_id],
   );
 
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
@@ -468,6 +511,7 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
       fetchCollect();
     } else if (open && !isEdit) {
       // Reset form for add
+      setSavedOptions({ project: null, address: null, supplier: null });
       setFormData({
         id: 0,
         company_id: companyId,
@@ -496,18 +540,17 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
 
   const fetchResources = async () => {
     try {
-      const res = await api.get(
-        `po-invoices/get-resources?company_id=${companyId}`,
-      );
-      if (res.data && res.data.info) {
-        setProjects(res.data.info.projects || []);
+      const res = await api.get("expense/get-resources");
+      if (res.data?.IsSuccess) {
+        setProjects(res.data.projects || []);
         setAddresses(
-          (res.data.info.addresses || []).map((address: any) => ({
+          (res.data.addresses || []).map((address: any) => ({
             ...address,
-            name: address.address_name || address.name,
+            // the case's own name (name is its parent address's short name)
+            name: address.full_name || address.name,
           })),
         );
-        setSuppliers(res.data.info.suppliers || []);
+        setSuppliers(res.data.suppliers || []);
       }
     } catch (err) {
       console.error("Failed to fetch resources", err);
@@ -523,6 +566,21 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
       );
       if (res.data && res.data.info) {
         const item = res.data.info;
+        setSavedOptions({
+          project: item.project_id
+            ? { id: item.project_id, name: item.project_name || "" }
+            : null,
+          address: item.address_id
+            ? {
+                id: item.address_id,
+                name: item.address_name || "",
+                project_id: item.project_id,
+              }
+            : null,
+          supplier: item.supplier_id
+            ? { id: item.supplier_id, name: item.supplier_name || "" }
+            : null,
+        });
         setFormData({
           id: item.id,
           company_id: companyId,
@@ -631,7 +689,59 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
   };
 
   // Reads all new files together, so pages of one receipt are counted once.
-  const scanFiles = async (files: File[]) => {
+  // Gives pending files their tokens from a scan response (file_tokens, in list order).
+  const rememberTokens = (list: PendingFile[], tokens: unknown) => {
+    if (!Array.isArray(tokens) || tokens.length !== list.length) return;
+    const byKey = new Map(
+      list.map((p, index) => [p.key, tokens[index]] as const),
+    );
+    setPending(
+      pendingFilesRef.current.map((p) => {
+        const token = byKey.get(p.key);
+        return typeof token === "string" && token ? { ...p, token } : p;
+      }),
+    );
+  };
+
+  const forgetTokens = () =>
+    setPending(
+      pendingFilesRef.current.map(({ token: _token, ...p }) => p),
+    );
+
+  // Posts the form with the receipt files. When the server no longer has a scanned file
+  // (UPLOAD_TOKEN_EXPIRED), sends again with every file uploaded.
+  const postWithReceipts = async (
+    url: string,
+    list: PendingFile[],
+    base: FormData,
+  ) => {
+    const build = (useTokens: boolean) => {
+      const fd = new FormData();
+      base.forEach((value, key) => fd.append(key, value));
+      appendReceiptFiles(fd, list, useTokens);
+      return fd;
+    };
+    if (!list.some((p) => p.token)) return api.post(url, build(false));
+
+    try {
+      return await api.post(url, build(true), { skipToast: true } as any);
+    } catch (error: any) {
+      if (error?.response?.data?.error_code === "UPLOAD_TOKEN_EXPIRED") {
+        forgetTokens();
+        return api.post(url, build(false));
+      }
+      if (error?.response?.status !== 401) {
+        toast.error(
+          error?.response?.data?.message ||
+            "Something went wrong. Please try again.",
+        );
+      }
+      throw error;
+    }
+  };
+
+  const scanFiles = async (list: PendingFile[]) => {
+    const files = list.map((p) => p.file);
     const requestId = ++scanRequestId.current;
     if (files.length === 0) {
       setScanning(false);
@@ -648,11 +758,12 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
     );
     try {
       const fd = new FormData();
-      files.forEach((f) => fd.append("files", f));
       if (companyId) {
         fd.append("company_id", String(companyId));
       }
-      const res = await api.post("po-collect/ocr-scan", fd);
+      const res = await postWithReceipts("po-collect/ocr-scan", list, fd);
+      // kept even when a newer scan started: the files were uploaded either way
+      rememberTokens(list, res.data?.file_tokens);
 
       if (requestId !== scanRequestId.current) {
         toast.dismiss(toastId);
@@ -710,7 +821,7 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
       }));
       const next = [...pendingFilesRef.current, ...added];
       setPending(next);
-      await scanFiles(next.map((p) => p.file));
+      await scanFiles(next);
     },
   });
 
@@ -719,7 +830,7 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
     if (target) URL.revokeObjectURL(target.src);
     const next = pendingFilesRef.current.filter((p) => p.key !== key);
     setPending(next);
-    void scanFiles(next.map((p) => p.file));
+    void scanFiles(next);
   };
 
   const removeSavedAttachment = (attachment: SavedAttachment) => {
@@ -785,7 +896,6 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
         payload.append(key, String(value));
       });
 
-      pendingFiles.forEach((p) => payload.append("files", p.file));
       if (isEdit && (formData.id || collectId)) {
         payload.set("id", String(formData.id || collectId));
       }
@@ -832,7 +942,11 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
       payload.append("items", JSON.stringify(payloadItems));
 
       const endpoint = isEdit ? "po-collect/update" : "po-collect/create";
-      const result = await api.post(endpoint, payload);
+      const result = await postWithReceipts(
+        endpoint,
+        pendingFilesRef.current,
+        payload,
+      );
 
       if (result.data?.IsSuccess) {
         toast.success(result.data.message);
@@ -1190,6 +1304,7 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
                 <FieldLabel>Case</FieldLabel>
                 <Autocomplete
                   freeSolo
+                  disabled={!formData.project_id}
                   options={projectCases}
                   getOptionLabel={(option) =>
                     typeof option === "string" ? option : option.name || ""
