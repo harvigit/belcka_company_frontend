@@ -547,7 +547,7 @@ const CollectAddEdit: React.FC<CollectAddEditProps> = ({
           (res.data.addresses || []).map((address: any) => ({
             ...address,
             // the case's own name (name is its parent address's short name)
-            name: address.full_name || address.name,
+            name: address.name || address.full_name,
           })),
         );
         setSuppliers(res.data.suppliers || []);
