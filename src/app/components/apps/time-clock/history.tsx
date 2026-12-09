@@ -351,6 +351,7 @@ const BookkeeperHistory: React.FC<BookkeeperProps> = ({
                         color = "#D84315";
                         break;
                       case 121:
+                      case 144:
                         color = "#32A852";
                         break;
                       case 110:
@@ -474,6 +475,18 @@ const BookkeeperHistory: React.FC<BookkeeperProps> = ({
                               ) : (
                                 <span />
                               )}
+                              {/* Who approved / rejected / locked it, unless the message already names them. */}
+                              {addr.action_by &&
+                                !String(addr.message ?? "").includes(addr.action_by) && (
+                                  <Typography
+                                    fontSize="12px"
+                                    color="text.secondary"
+                                    fontWeight={500}
+                                    whiteSpace="nowrap"
+                                  >
+                                    <b>By: </b> {addr.action_by}
+                                  </Typography>
+                                )}
                             </Box>
                           </Box>
                         </Box>

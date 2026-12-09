@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { format } from "date-fns";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { useSession } from "next-auth/react";
@@ -52,7 +51,6 @@ import {
 } from "@tabler/icons-react";
 
 import api from "@/utils/axios";
-import DateRangePickerBox from "@/app/components/common/DateRangePickerBox";
 import EvidenceFilesDrawer, {
   EvidenceFile,
 } from "@/app/components/common/EvidenceFilesDrawer";
@@ -68,10 +66,8 @@ import {
   isBillingInfoRequest,
   isPendingRequest,
   isProjectCapacityRequest,
-  loadDateRangeFromStorage,
   needsRejectReason,
   postRequestAction,
-  saveDateRangeToStorage,
 } from "@/app/components/apps/requests/requestUtils";
 
 type FilterOption = { id: number; name?: string };
@@ -373,26 +369,10 @@ export default function RequestsPage() {
       ?.company_id,
   );
 
-  const [initialDates] = useState(() => {
-    const stored = loadDateRangeFromStorage();
-    if (stored?.startDate && stored?.endDate) return stored;
-    // Current week (Mon - Sun), same default as the header drawer.
-    const today = new Date();
-    const start = new Date(today);
-    start.setDate(today.getDate() - today.getDay() + 1);
-    const end = new Date(today);
-    end.setDate(today.getDate() - today.getDay() + 7);
-    return { startDate: start, endDate: end };
-  });
-
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [startDate, setStartDate] = useState<Date | null>(
-    initialDates.startDate,
-  );
-  const [endDate, setEndDate] = useState<Date | null>(initialDates.endDate);
   const [statusTab, setStatusTab] = useState<StatusTab>("all");
   const [filters, setFilters] = useState(defaultFilters);
   const [tempFilters, setTempFilters] = useState(defaultFilters);
@@ -431,15 +411,14 @@ export default function RequestsPage() {
   };
 
   // Status is filtered on the client (tabs), so the counts stay right for every tab.
+  // No date range: the page lists every request of the company.
   const fetchRequests = async (silent = false) => {
     // Without company_id the API lists requests of every company.
-    if (!startDate || !endDate || !companyId) return;
+    if (!companyId) return;
     try {
       if (!silent) setLoading(true);
       const param: any = {
         company_id: companyId,
-        start_date: format(startDate, "dd/MM/yyyy"),
-        end_date: format(endDate, "dd/MM/yyyy"),
       };
       const filterPayload: { users?: string; types?: string } = {};
       if (filters.users !== "") filterPayload.users = String(filters.users);
@@ -468,7 +447,7 @@ export default function RequestsPage() {
   useEffect(() => {
     fetchRequests();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyId, startDate, endDate, filters, debouncedSearch]);
+  }, [companyId, filters, debouncedSearch]);
 
   const counts = useMemo(() => {
     const result: Record<StatusTab, number> = {
@@ -504,17 +483,6 @@ export default function RequestsPage() {
     () => visibleRequests.find((work) => work.id === selectedId) ?? null,
     [visibleRequests, selectedId],
   );
-
-  const handleDateRangeChange = (range: {
-    from: Date | null;
-    to: Date | null;
-  }) => {
-    if (range.from && range.to) {
-      setStartDate(range.from);
-      setEndDate(range.to);
-      saveDateRangeToStorage(range.from, range.to);
-    }
-  };
 
   const handleRequestAction = async (
     work: any,
@@ -1275,24 +1243,6 @@ export default function RequestsPage() {
               ),
             }}
           />
-          <Box
-            sx={{
-              flex: "0 0 auto",
-              "& .MuiButton-root": {
-                whiteSpace: "nowrap",
-                height: 40,
-              },
-            }}
-          >
-            <DateRangePickerBox
-              from={startDate}
-              to={endDate}
-              onChange={handleDateRangeChange}
-              labelFormat="dd MMM"
-              buttonMinWidth={0}
-              buttonLabelAlign="left"
-            />
-          </Box>
           <Button
             variant={hasActiveFilters ? "contained" : "outlined"}
             color="primary"

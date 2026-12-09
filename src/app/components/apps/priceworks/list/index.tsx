@@ -1610,7 +1610,12 @@ const PriceworkList = ({
                         all: Number(res.data.status_counts.all || 0),
                         pending: Number(res.data.status_counts.pending || 0),
                         approved: Number(res.data.status_counts.approved || 0),
-                        sent: Number(res.data.status_counts.sent || 0),
+                        // Sent tab counts only sent items that are not paid yet.
+                        sent: Number(
+                            res.data.status_counts.sent_unpaid ??
+                            res.data.status_counts.sent ??
+                            0,
+                        ),
                         rejected: Number(res.data.status_counts.rejected || 0),
                     });
                 }
@@ -2052,7 +2057,14 @@ const PriceworkList = ({
                             <Tab
                                 key={tab.key}
                                 value={tab.key}
-                                label={`${tab.label} (${tab.count})`}
+                                label={
+                                    // Counts are shown for Pending/Approved, and for Sent only while something is unpaid.
+                                    tab.key === 'pending' ||
+                                    tab.key === 'approved' ||
+                                    (tab.key === 'sent' && tab.count > 0)
+                                        ? `${tab.label} (${tab.count})`
+                                        : tab.label
+                                }
                                 disableRipple
                             />
                         ))}

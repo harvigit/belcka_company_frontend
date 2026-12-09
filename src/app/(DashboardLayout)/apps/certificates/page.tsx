@@ -5,7 +5,7 @@ import Certificates from "@/app/components/apps/certificates";
 
 const CertificatesPage = () => {
   return (
-    <PageContainer title="Certificates" description="Company certificates">
+    <PageContainer title="Documents" description="Company documents">
       <BlankCard>
         <Certificates />
       </BlankCard>

@@ -18,7 +18,7 @@ const blank = (vehicleId: number | null) => ({
     issuer: '',
     reference: '',
     valid_from: dayjs().format('YYYY-MM-DD'),
-    valid_until: dayjs().add(1, 'year').subtract(1, 'day').format('YYYY-MM-DD'),
+    valid_until: dayjs().add(1, 'year').format('YYYY-MM-DD'),
 });
 
 /** With `vehicle` it's for that vehicle; otherwise the user picks one. */
@@ -154,7 +154,14 @@ export const PermitDrawer: React.FC<{
                     <FormField label="Valid from *">
                         <DateInput
                             value={form.valid_from}
-                            onChange={(v) => setForm((f) => ({...f, valid_from: v}))}
+                            // the end date follows: same date next year
+                            onChange={(v) =>
+                                setForm((f) => ({
+                                    ...f,
+                                    valid_from: v,
+                                    valid_until: v ? dayjs(v).add(1, 'year').format('YYYY-MM-DD') : f.valid_until,
+                                }))
+                            }
                             fullWidth
                         />
                     </FormField>

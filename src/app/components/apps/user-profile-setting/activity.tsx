@@ -40,7 +40,23 @@ import { Stack } from "@mui/system";
 import api from "@/utils/axios";
 import toast from "react-hot-toast";
 import DiffChanges from "@/app/components/common/DiffChanges";
-import { fallbackDiffsFromPayload } from "@/utils/diffDisplay";
+import {
+  BILLING_FIELD_ORDER,
+  DiffEntry,
+  fallbackDiffsFromPayload,
+} from "@/utils/diffDisplay";
+
+// Bank/billing changes are listed in the billing form order, as on the Requests page.
+const sortBillingDiffs = (diffs: DiffEntry[]): DiffEntry[] => {
+  const rank = (key: string) => {
+    const i = BILLING_FIELD_ORDER.indexOf(key);
+    return i === -1 ? BILLING_FIELD_ORDER.length : i;
+  };
+  return diffs
+    .map((diff, index) => ({ diff, index }))
+    .sort((a, b) => rank(a.diff?.key) - rank(b.diff?.key) || a.index - b.index)
+    .map(({ diff }) => diff);
+};
 import { useTranslation } from "react-i18next";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -864,9 +880,12 @@ const UserActivity: React.FC<UserActivityProps> = ({
                 <TableBody>
                   {rows.map((item) => {
                     const { actor, role } = getActivityActor(item);
-                    const diffs = Array.isArray(item.diffs)
+                    const rawDiffs = Array.isArray(item.diffs)
                       ? item.diffs
                       : fallbackDiffsFromPayload(item.old_data, item.new_data);
+                    const diffs = item.module === "billing_infos"
+                      ? sortBillingDiffs(rawDiffs)
+                      : rawDiffs;
                     return (
                       <TableRow key={item.id}>
                         <TableCell

@@ -37,7 +37,6 @@ import {
   IconArrowLeft,
   IconBell,
   IconFilter,
-  IconNotes,
   IconPlus,
   IconSpeakerphone,
   IconX,
@@ -51,8 +50,27 @@ import dynamic from "next/dynamic";
 import { useTranslation } from "react-i18next";
 
 // These panels only appear after a header click, so load them on demand instead of with every page.
+// Feed type filter: label -> feeds.request_type values sent to get-feeds.
+const FEED_TYPE_OPTIONS: { value: string; label: string; types: string }[] = [
+  { value: "timesheet", label: "Timesheet", types: "101" },
+  { value: "worklog", label: "Worklog", types: "102,113" },
+  { value: "billing", label: "Billing Info", types: "103" },
+  { value: "user", label: "User", types: "104" },
+  { value: "company", label: "Company", types: "108" },
+  { value: "company_rate", label: "Company Rate", types: "105" },
+  { value: "project", label: "Project", types: "106" },
+  { value: "address", label: "Address", types: "140" },
+  { value: "team", label: "Team", types: "109" },
+  { value: "leave", label: "Leave", types: "110" },
+  { value: "expense", label: "Expense", types: "111" },
+  { value: "pricework", label: "Pricework", types: "121,144" },
+  { value: "penalty", label: "Penalty", types: "118" },
+  { value: "zone", label: "Zone", types: "112" },
+  { value: "order", label: "Order", types: "125" },
+  { value: "purchase_order", label: "Purchase Order", types: "119" },
+];
+
 const AnnouncementsList = dynamic(() => import("@/app/components/apps/settings/announcement"), { ssr: false });
-const UserRequests = dynamic(() => import("@/app/components/apps/requests/list"), { ssr: false });
 const CompanyRegistration = dynamic(() => import("@/app/components/apps/modals/register-company"), { ssr: false });
 
 const STORAGE_KEY = "feed-date-range";
@@ -188,12 +206,9 @@ const Company = ({ isPanelCopy = false }: CompanyProps) => {
   const [feed, setFeed] = useState<any[]>([]);
   const [unreedFeed, setUnreedFeed] = useState<Set<number>>(new Set());
   const [count, setCount] = useSharedHeaderState(sharedOwner, "count");
-  const [requestCount, setRequestCount] = useSharedHeaderState(sharedOwner, "requestCount");
   const [filterRequest, setFilterRequest] = useState<string>("all");
   const [announcemntCount, setAnnouncemntCount] = useSharedHeaderState(sharedOwner, "announcemntCount");
   const [openannouncementDrawer, setOpenAnnouncementDrawer] = useState(false);
-  const [requestDrawer, setRequestDrawer] = useState(false);
-  const [requestDrawerMounted, setRequestDrawerMounted] = useState(false);
   const [companyDrawerMounted, setCompanyDrawerMounted] = useState(false);
   const [items, setItems] = useState<any[]>([]);
   const [page, setPage] = useState<number>(1);
@@ -315,7 +330,6 @@ const Company = ({ isPanelCopy = false }: CompanyProps) => {
         `get-notification-count?company_id=${user.company_id}`,
       );
       setCount(Number(res.data?.feed_count || 0));
-      setRequestCount(Number(res.data?.request_count || 0));
       setAnnouncemntCount(Number(res.data?.announcement_count || 0));
     } catch (e) {
       console.error(e);
@@ -342,6 +356,12 @@ const Company = ({ isPanelCopy = false }: CompanyProps) => {
             url += `&trade_ids=${tradeId}`;
           }
         }
+        const typeOption = FEED_TYPE_OPTIONS.find(
+          (option) => option.value === filterRequest,
+        );
+        if (typeOption) {
+          url += `&request_types=${typeOption.types}`;
+        }
         const res = await api.get(url);
 
         const feeds = res.data?.info ?? [];
@@ -365,7 +385,7 @@ const Company = ({ isPanelCopy = false }: CompanyProps) => {
         setLoadingFeeds(false);
       }
     },
-    [user?.company_id, user?.id, filters, teams, trade],
+    [user?.company_id, user?.id, filters, teams, trade, filterRequest],
   );
 
   useEffect(() => {
@@ -478,12 +498,9 @@ const Company = ({ isPanelCopy = false }: CompanyProps) => {
     }
   }, [openannouncementDrawer]);
 
-  const filteredFeeds = feed?.filter((item) => {
-    if (filterRequest === "all") return true;
-    return item.request_name === filterRequest;
-  });
-  const feedCountLabel =
-    filterRequest === "all" ? totalFeedItems : filteredFeeds.length;
+  // The type filter is applied by the API, so every page is searched.
+  const filteredFeeds = feed ?? [];
+  const feedCountLabel = totalFeedItems;
   const hasMoreFeeds = feed.length < totalFeedItems;
 
   const handleSeeMoreFeeds = () => {
@@ -687,30 +704,6 @@ const Company = ({ isPanelCopy = false }: CompanyProps) => {
           className="header-icons"
         />
       </Badge>
-      <Badge
-        badgeContent={requestCount > 0 ? requestCount : null}
-        color="error"
-        overlap="circular"
-      >
-        <IconNotes
-          size={24}
-          onClick={() => {
-            setRequestDrawerMounted(true);
-            setRequestDrawer(true);
-          }}
-          className="header-icons"
-        />
-      </Badge>
-      {requestDrawerMounted && (
-        <UserRequests
-          open={requestDrawer}
-          onRequestCountChange={(count: number) => setRequestCount(count || 0)}
-          onClose={() => {
-            setRequestDrawer(false);
-            fetchCounts();
-          }}
-        />
-      )}
       <Drawer
         anchor="bottom"
         open={openDrawer}
@@ -771,21 +764,11 @@ const Company = ({ isPanelCopy = false }: CompanyProps) => {
                       sx={{ minWidth: 200, ml: 3 }}
                     >
                       <MenuItem value="all">{t("All")}</MenuItem>
-                      <MenuItem value="Timesheet">{t("Timesheet")}</MenuItem>
-                      <MenuItem value="Shift">{t("Worklog")}</MenuItem>
-                      <MenuItem value="Billing Info">
-                        {t("Billing Info")}
-                      </MenuItem>
-                      <MenuItem value="User">{t("User")}</MenuItem>
-                      <MenuItem value="Comapny">{t("Company")}</MenuItem>
-                      <MenuItem value="Project">{t("Project")}</MenuItem>
-                      <MenuItem value="Address">{t("Address")}</MenuItem>
-                      <MenuItem value="Company">{t("Company Rate")}</MenuItem>
-                      <MenuItem value="Team">{t("Team")}</MenuItem>
-                      <MenuItem value="Leave">{t("Leave")}</MenuItem>
-                      <MenuItem value="Expense">{t("Expense")}</MenuItem>
-                      <MenuItem value="Zone">{t("Zone")}</MenuItem>
-                      <MenuItem value="Order">{t("Order")}</MenuItem>
+                      {FEED_TYPE_OPTIONS.map((option) => (
+                        <MenuItem key={option.value} value={option.value}>
+                          {t(option.label)}
+                        </MenuItem>
+                      ))}
                     </TextField>
 
                     <Button
