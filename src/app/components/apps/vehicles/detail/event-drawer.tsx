@@ -54,7 +54,6 @@ const FIELDS: Partial<
             supplier?: string;
             invoice?: boolean;
             note: string;
-            noteRequired?: boolean;
             notePlaceholder?: string;
             // optional photos (accident)
             photos?: boolean;
@@ -110,7 +109,6 @@ const FIELDS: Partial<
         supplier: 'Garage',
         invoice: true,
         note: 'What was repaired',
-        noteRequired: true,
     },
     other_cost: {
         title: 'Add other cost',
@@ -119,7 +117,6 @@ const FIELDS: Partial<
         supplier: 'Garage / supplier',
         invoice: true,
         note: 'What was it for',
-        noteRequired: true,
         notePlaceholder: 'e.g. new wiper blades, bulb, valet',
     },
     // Repair costs go on the Invoices tab as a Repair.
@@ -128,7 +125,6 @@ const FIELDS: Partial<
         mileage: 'none',
         cost: false,
         note: 'What happened',
-        noteRequired: true,
         notePlaceholder: 'Where it happened, what was damaged, was anyone hurt',
         photos: true,
     },
@@ -243,8 +239,6 @@ const EventDrawer: React.FC<EventDrawerProps> = ({type: newType, editing, vehicl
         if (!(Number(form.litres) > 0)) errors.litres = 'Enter the litres.';
         if (!(Number(form.cost) > 0)) errors.cost = 'Enter the cost.';
     }
-    if (cfg.noteRequired && showErrors && !form.note.trim()) errors.note = 'Please describe it.';
-    else if (type === 'accident' && showErrors && form.note.trim().length < 5) errors.note = 'Describe what happened.';
     if (form.lowest_tread !== '' && Number(form.lowest_tread) > 12) errors.lowest_tread = 'Enter 0–12 mm.';
     const lowTread = form.lowest_tread !== '' && Number(form.lowest_tread) <= FLEET_RULES.treadLimitMm;
 
@@ -254,9 +248,7 @@ const EventDrawer: React.FC<EventDrawerProps> = ({type: newType, editing, vehicl
         // re-check the "after first attempt" rules with showErrors on
         const missing =
             (mileageRequired && mileage === null) ||
-            (type === 'fuel' && (!(Number(form.litres) > 0) || !(Number(form.cost) > 0))) ||
-            (cfg.noteRequired && !form.note.trim()) ||
-            (type === 'accident' && form.note.trim().length < 5);
+            (type === 'fuel' && (!(Number(form.litres) > 0) || !(Number(form.cost) > 0)));
         if (missing || Object.keys(errors).length > 0) {
             toast.error('Please check the highlighted fields.');
             return;
@@ -461,7 +453,7 @@ const EventDrawer: React.FC<EventDrawerProps> = ({type: newType, editing, vehicl
                 </FormField>
             )}
 
-            <FormField label={`${cfg.note}${cfg.noteRequired ? ' *' : ''}`}>
+            <FormField label={cfg.note}>
                 <CustomTextField
                     value={form.note}
                     onChange={(e: any) => set('note', e.target.value.slice(0, 300))}
@@ -469,8 +461,6 @@ const EventDrawer: React.FC<EventDrawerProps> = ({type: newType, editing, vehicl
                     multiline
                     minRows={2}
                     fullWidth
-                    error={!!errors.note}
-                    helperText={errors.note}
                 />
             </FormField>
 
