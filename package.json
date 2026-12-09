@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
+    "prebuild": "node -e \"if (process.cwd() === '/var/www/belcka.com') { console.error('STOP: do not build in the live folder (the site breaks during the build). Run instead: bash /var/www/deploy-belcka.sh'); process.exit(1); }\"",
     "build": "next build",
     "start": "next start",
     "lint": "next lint"
