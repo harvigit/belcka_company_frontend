@@ -113,6 +113,7 @@ const LineDialog: React.FC<{
   const i = L.findIndex((x) => x.item_id === itemId);
   const l = i >= 0 ? L[i] : null;
   const [qty, setQty] = useState("");
+  const [qtyErr, setQtyErr] = useState("");
   const [rate, setRate] = useState("");
   const [changeCode, setChangeCode] = useState(false);
   const [codeText, setCodeText] = useState("");
@@ -125,6 +126,7 @@ const LineDialog: React.FC<{
   useEffect(() => {
     if (!l) return;
     setQty(l.qty === null ? "" : String(l.qty));
+    setQtyErr("");
     setRate(l.rate === null ? "" : String(l.rate));
   }, [l?.item_id, l?.qty, l?.rate]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -163,7 +165,7 @@ const LineDialog: React.FC<{
       } else {
         const n = Number(q);
         if (!(n > 0)) {
-          toast.error("The quantity must be more than 0");
+          setQtyErr("The quantity must be more than 0");
           return null;
         }
         if (n !== l.qty) body.qty = n === l.surveyor.qty ? null : n;
@@ -198,10 +200,8 @@ const LineDialog: React.FC<{
     const v = qty.trim();
     if (v === "") return l.qty_changed ? save({ qty: null }) : setQty(l.qty === null ? "" : String(l.qty));
     const n = Number(v);
-    if (!(n > 0)) {
-      toast.error("The quantity must be more than 0");
-      return setQty(l.qty === null ? "" : String(l.qty));
-    }
+    // the typed value stays, with the error under the field, so the user sees what to fix
+    if (!(n > 0)) return setQtyErr("The quantity must be more than 0");
     if (n === l.qty) return;
     save({ qty: n === l.surveyor.qty ? null : n });
   };
@@ -399,8 +399,14 @@ const LineDialog: React.FC<{
                         fullWidth
                         disabled={ro || busy}
                         value={qty}
+                        error={!!qtyErr}
+                        helperText={qtyErr || undefined}
                         inputProps={{ inputMode: "decimal" }}
-                        onChange={(e: any) => /^\d{0,8}(\.\d{0,3})?$/.test(e.target.value) && setQty(e.target.value)}
+                        onChange={(e: any) => {
+                          if (!/^\d{0,8}(\.\d{0,3})?$/.test(e.target.value)) return;
+                          setQty(e.target.value);
+                          setQtyErr("");
+                        }}
                         onBlur={saveQty}
                         onKeyDown={(e: any) => e.key === "Enter" && e.target.blur()}
                       />
