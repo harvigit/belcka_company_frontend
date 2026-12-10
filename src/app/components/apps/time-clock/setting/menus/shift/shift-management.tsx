@@ -98,7 +98,7 @@ const ShiftManagement: React.FC<ShiftManagementProps> = ({initialProjectId = nul
             setLoadingProjects(true);
             const res = await api.get(`project/get?company_id=${user?.company_id}`);
             if (res.data?.info) {
-                setProjects(res.data.info);
+                setProjects(res.data.info ? res.data.info.filter((item:any) => item.status !== false) : []);
             }
         } catch (error) {
             console.error('Error fetching projects:', error);
