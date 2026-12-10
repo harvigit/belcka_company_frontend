@@ -25,7 +25,7 @@ type MissingUserField = { key: string; label: string; fillable: boolean };
 type ContractDetail = {
     id: number;
     title?: string;
-    company_name?: string;
+    group_name?: string | null;
     what_changed?: string | null;
     html: string;
     contract_hash: string;

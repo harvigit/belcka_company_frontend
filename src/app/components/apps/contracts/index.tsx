@@ -265,7 +265,7 @@ const ContractsSettings = () => {
                     <Box>
                         <Typography variant="h6">Contract templates</Typography>
                         <Typography variant="body2" color="textSecondary">
-                            Wording is written once. Belcka fills in each user’s name, company and day rate.
+                            Wording is written once. Belcka fills in each user’s name, group and day rate.
                         </Typography>
                     </Box>
                     <Button

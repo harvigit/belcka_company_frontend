@@ -199,7 +199,8 @@ export type ContractReviewStatus = 'AWAITING' | 'APPROVED' | 'REJECTED';
 export interface ContractSummary {
     id: number;
     company_id: number;
-    company_name: string | null;
+    /** The user's group(s) for this contract; contracts never show the company. */
+    group_name: string | null;
     template_title: string | null;
     version_no: number | null;
     /** The "What changed?" note from publishing this version. */
@@ -238,7 +239,7 @@ export type CompanyContractStatus =
 /** One card per company template (or one NO_TEMPLATE card for a company without any). */
 export interface UserCompanyContract {
     company_id: number;
-    company_name: string;
+    group_name: string | null;
     template_id: number | null;
     status: CompanyContractStatus;
     blocks_start_work: boolean;
