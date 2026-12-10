@@ -70,15 +70,21 @@ const RESULT: Record<VoItem["result"], { label: string; color: "default" | "prim
   na: { label: "Not accessible", color: "default" },
 };
 
-/** Quantity or rate typed by the QS; saved when the field loses focus (rate empty = back to the NHF rate). */
-const PriceInput: React.FC<{ value: number | null; placeholder?: string; prefix?: string; suffix?: string; disabled: boolean; onSave: (v: number | null) => Promise<boolean | void> }> = ({
-  value,
-  placeholder,
-  prefix,
-  suffix,
-  disabled,
-  onSave,
-}) => {
+/**
+ * Quantity or rate typed by the QS; saved when the field loses focus (rate empty = back to the NHF rate).
+ * need = still to fill (amber border), error = shown under the field after "Approve variation" (red).
+ */
+const PriceInput: React.FC<{
+  id?: string;
+  value: number | null;
+  placeholder?: string;
+  prefix?: string;
+  suffix?: string;
+  disabled: boolean;
+  need?: boolean;
+  error?: string | null;
+  onSave: (v: number | null) => Promise<boolean | void>;
+}> = ({ id, value, placeholder, prefix, suffix, disabled, need, error, onSave }) => {
   const [v, setV] = useState(value === null ? "" : String(value));
   useEffect(() => setV(value === null ? "" : String(value)), [value]);
   const commit = () => {
@@ -92,15 +98,27 @@ const PriceInput: React.FC<{ value: number | null; placeholder?: string; prefix?
   };
   return (
     <CustomTextField
+      id={id}
       size="small"
       value={v}
       placeholder={placeholder}
       disabled={disabled}
-      inputProps={{ inputMode: "decimal", style: { textAlign: "right" } }}
+      error={!!error}
+      helperText={error || undefined}
+      inputProps={{ inputMode: "decimal" }}
       onChange={(e: any) => /^\d{0,8}(\.\d{0,4})?$/.test(e.target.value) && setV(e.target.value)}
       onBlur={commit}
       onKeyDown={(e: any) => e.key === "Enter" && e.target.blur()}
-      sx={{ width: 112 }}
+      sx={{
+        width: 124,
+        // clearly a field to type in: white, a visible border, the number on the right, the placeholder readable
+        "& .MuiOutlinedInput-root": { bgcolor: "#fff" },
+        "& .MuiOutlinedInput-root:not(.Mui-error):not(.Mui-focused) .MuiOutlinedInput-notchedOutline": { borderColor: need ? "warning.main" : "grey.400", borderWidth: need ? 1.5 : 1 },
+        "& .MuiOutlinedInput-root:not(.Mui-error):not(.Mui-focused):hover .MuiOutlinedInput-notchedOutline": { borderColor: "primary.main" },
+        "& input": { textAlign: "right !important", fontWeight: 600 },
+        "& input::placeholder": { color: "text.secondary", opacity: 1, fontWeight: 400 },
+        "& .MuiFormHelperText-root": { mx: 0, textAlign: "right", whiteSpace: "nowrap", fontWeight: 600 },
+      }}
       slotProps={{
         input: {
           startAdornment: prefix ? <InputAdornment position="start">{prefix}</InputAdornment> : undefined,
@@ -125,6 +143,9 @@ const VariationDialog: React.FC<{
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ title: "", description: "", surveyor_id: null as number | null, target_date: "" });
   const [busy, setBusy] = useState(false);
+  // set when "Approve variation" is refused: every line still to price then says, under its field, what is missing
+  const [check, setCheck] = useState(false);
+  const [detErr, setDetErr] = useState<{ title?: string; description?: string }>({});
   const [doc, setDoc] = useState<{ kind: "vo"; version: number; variationId: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const started = useRef<number | null>(null);
@@ -145,6 +166,7 @@ const VariationDialog: React.FC<{
     setD(null);
     setSub(null);
     setEditing(false);
+    setCheck(false);
     started.current = null;
     load();
   }, [load]);
@@ -170,6 +192,25 @@ const VariationDialog: React.FC<{
   // Why "Approve variation" cannot open yet (the same check for the footer button and the ⋮ menu).
   const approveBlock = (x: VoDetail) =>
     !x.items.some((i) => i.is_work) ? "There is nothing to price: send it back to the surveyor or add a priced line" : x.totals.open ? `Confirm the price of ${plural(x.totals.open, "line")} first` : "";
+  // What a line to price still needs: the quantity, a rate, or the Confirm click.
+  const need = (it: VoItem) => (it.priced ? null : !(Number(it.qty) > 0) ? "qty" : it.amount === null ? "rate" : "confirm");
+  // Refused "Approve variation": say why, mark the lines, scroll to the first one and put the cursor in its field.
+  const blockApprove = (x: VoDetail) => {
+    const miss = approveBlock(x);
+    if (!miss) return false;
+    const open = x.items.filter((i) => i.kind === "add" && i.result === "work" && !i.priced);
+    toast.error(open.length ? `${miss}: see the marked ${open.length === 1 ? "line" : "lines"}` : miss);
+    if (open.length) {
+      setCheck(true);
+      const first = open[0];
+      const n = need(first);
+      setTimeout(() => {
+        document.getElementById(`vo-line-${first.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (n === "qty" || n === "rate") (document.getElementById(`vo-${n}-${first.id}`) as HTMLInputElement | null)?.focus({ preventScroll: true });
+      }, 80);
+    }
+    return true;
+  };
   const base = `surveys/${surveyId}/variations/${voId}`;
   // Deleting a draft: the variation is gone, so do not load it again (that showed "Variation not found."); refresh the page and close.
   const removeDraft = async () => {
@@ -193,7 +234,7 @@ const VariationDialog: React.FC<{
     started.current = d.variation.id;
     if (action === "recall") recall();
     else if (action === "confirm_all") confirmAll();
-    else if (action === "approve" && approveBlock(d)) toast.error(approveBlock(d));
+    else if (action === "approve" && blockApprove(d)) return;
     else if (action === "pdf") setDoc({ kind: "vo", version: d.documents[0]?.version ?? 0, variationId: d.variation.id });
     else if (action === "omit" && d.omit_block) toast.error(d.omit_block);
     else setSub(action);
@@ -226,11 +267,13 @@ const VariationDialog: React.FC<{
 
   const openEdit = () => {
     setForm({ title: v.title, description: v.description, surveyor_id: v.surveyor?.id ?? null, target_date: v.target_date ?? "" });
+    setDetErr({});
     setEditing(true);
   };
   const saveDetails = async () => {
-    if (!form.title.trim()) return toast.error("Enter a title");
-    if (!form.description.trim()) return toast.error("Enter a description");
+    const e = { title: form.title.trim() ? undefined : "Enter a title", description: form.description.trim() ? undefined : "Enter a description" };
+    setDetErr(e);
+    if (e.title || e.description) return;
     const ok = await run(
       () =>
         api.put(base, {
@@ -426,12 +469,32 @@ const VariationDialog: React.FC<{
                   <Grid container spacing={1.5}>
                     <Grid size={12}>
                       <FormField label="Title *">
-                        <CustomTextField fullWidth value={form.title} onChange={(e: any) => setForm({ ...form, title: e.target.value.slice(0, 191) })} />
+                        <CustomTextField
+                          fullWidth
+                          value={form.title}
+                          error={!!detErr.title}
+                          helperText={detErr.title}
+                          onChange={(e: any) => {
+                            setForm({ ...form, title: e.target.value.slice(0, 191) });
+                            setDetErr({ ...detErr, title: undefined });
+                          }}
+                        />
                       </FormField>
                     </Grid>
                     <Grid size={12}>
                       <FormField label="Description *">
-                        <CustomTextField fullWidth multiline minRows={2} value={form.description} onChange={(e: any) => setForm({ ...form, description: e.target.value.slice(0, 5000) })} />
+                        <CustomTextField
+                          fullWidth
+                          multiline
+                          minRows={2}
+                          value={form.description}
+                          error={!!detErr.description}
+                          helperText={detErr.description}
+                          onChange={(e: any) => {
+                            setForm({ ...form, description: e.target.value.slice(0, 5000) });
+                            setDetErr({ ...detErr, description: undefined });
+                          }}
+                        />
                       </FormField>
                     </Grid>
                     <Grid size={{ xs: 12, sm: 6 }}>
@@ -606,8 +669,10 @@ const VariationDialog: React.FC<{
                   {d.items.map((it) => {
                     const canP = price && it.kind === "add" && it.result === "work";
                     const removable = prep || (price && (it.kind === "omit" || it.price_only));
+                    const n = canP ? need(it) : null;
+                    const err = check ? n : null;
                     return (
-                      <TableRow key={it.id} sx={{ bgcolor: it.kind === "omit" ? "#fff5f5" : undefined }}>
+                      <TableRow key={it.id} id={`vo-line-${it.id}`} sx={{ bgcolor: it.kind === "omit" ? "#fff5f5" : err ? "#fffaeb" : undefined, scrollMarginTop: 80 }}>
                         <TableCell sx={{ minWidth: 170 }}>
                           <Typography className="f-14" fontWeight={600}>
                             {it.element}
@@ -643,7 +708,16 @@ const VariationDialog: React.FC<{
                           <>
                             <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                               {canP ? (
-                                <PriceInput value={it.qty} suffix={unitLabel(it.unit)} disabled={busy} onSave={(x) => priceItem(it, { qty: x })} />
+                                <PriceInput
+                                  id={`vo-qty-${it.id}`}
+                                  value={it.qty}
+                                  placeholder="Qty"
+                                  suffix={unitLabel(it.unit)}
+                                  disabled={busy}
+                                  need={n === "qty"}
+                                  error={err === "qty" ? "Enter the quantity" : null}
+                                  onSave={(x) => priceItem(it, { qty: x })}
+                                />
                               ) : it.is_work ? (
                                 `${it.kind === "omit" ? "−" : ""}${it.qty ?? "–"} ${unitLabel(it.unit)}`
                               ) : (
@@ -653,10 +727,21 @@ const VariationDialog: React.FC<{
                             <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                               {canP ? (
                                 <>
-                                  <PriceInput value={it.rate_source === "manual" ? it.rate : null} placeholder={it.nhf?.rate != null ? String(it.nhf.rate) : "Rate"} prefix="£" disabled={busy} onSave={(x) => priceItem(it, { rate: x })} />
-                                  <Typography variant="caption" color="textSecondary" display="block">
-                                    {it.rate_source === "manual" ? "Manual rate" : it.rate_source === "nhf" ? "NHF rate" : "No rate yet"}
-                                  </Typography>
+                                  <PriceInput
+                                    id={`vo-rate-${it.id}`}
+                                    value={it.rate_source === "manual" ? it.rate : null}
+                                    placeholder={it.nhf?.rate != null ? String(it.nhf.rate) : "Type the rate"}
+                                    prefix="£"
+                                    disabled={busy}
+                                    need={n === "rate"}
+                                    error={err === "rate" ? "Enter a rate" : null}
+                                    onSave={(x) => priceItem(it, { rate: x })}
+                                  />
+                                  {err !== "rate" && (
+                                    <Typography variant="caption" color={n === "rate" ? WARN_TEXT : "textSecondary"} display="block" fontWeight={n === "rate" ? 600 : 400}>
+                                      {it.rate_source === "manual" ? "Manual rate" : it.rate_source === "nhf" ? "NHF rate · type to change" : "No rate yet · type it"}
+                                    </Typography>
+                                  )}
                                 </>
                               ) : it.is_work ? (
                                 money(it.rate)
@@ -687,6 +772,11 @@ const VariationDialog: React.FC<{
                                 </Button>
                               </span>
                             </Tooltip>
+                          )}
+                          {err === "confirm" && (
+                            <Typography variant="caption" color="error" display="block" fontWeight={600} mt={0.5}>
+                              Click Confirm
+                            </Typography>
                           )}
                           {removable && (
                             <Tooltip title="Remove">
@@ -795,9 +885,7 @@ const VariationDialog: React.FC<{
                 startIcon={<IconCheck size={16} />}
                 disabled={busy}
                 onClick={() => {
-                  const miss = approveBlock(d);
-                  if (miss) toast.error(miss);
-                  else setSub("approve");
+                  if (!blockApprove(d)) setSub("approve");
                 }}
               >
                 Approve variation

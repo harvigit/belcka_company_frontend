@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Autocomplete, Box, Button, IconButton, InputAdornment, Link, Stack, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from "@mui/material";
-import { IconAlertCircle, IconCheck, IconPlus, IconTrash, IconX } from "@tabler/icons-react";
+import { IconCheck, IconPlus, IconTrash, IconX } from "@tabler/icons-react";
 import api from "@/utils/axios";
 import CustomTextField from "@/app/components/forms/theme-elements/CustomTextField";
 import { SearchSelect } from "@/app/components/apps/surveys/shared/SearchSelect";
@@ -35,7 +35,10 @@ export type ElRow = {
   unit: string;
   rate: string;
   err?: string;
+  /** the field the error belongs to: it is shown under that field */
+  errAt?: ErrAt;
 };
+export type ErrAt = "room" | "el" | "work" | "qty" | "rate";
 
 let seq = 0;
 export const newRow = (areas: VoArea[], like?: ElRow): ElRow => {
@@ -91,20 +94,20 @@ const elName = (r: ElRow) => (r.el === "__new" ? r.newEl.trim() : r.el);
 export function checkRows(areas: VoArea[], rows: ElRow[], priced: boolean, setRows: (r: ElRow[]) => void) {
   let bad = 0;
   const next = rows.map((r) => {
-    if (!filled(r)) return { ...r, err: "" };
-    const err = !roomName(areas, r)
-      ? "Choose or type the area"
+    if (!filled(r)) return { ...r, err: "", errAt: undefined };
+    const [err, errAt]: [string, ErrAt | undefined] = !roomName(areas, r)
+      ? ["Choose or type the area", "room"]
       : !elName(r)
-        ? "Choose or type the element"
+        ? ["Choose or type the element", "el"]
         : !r.work.trim()
-          ? "Enter the work, or search an NHF code"
+          ? ["Enter the work, or search an NHF code", "work"]
           : priced && !(Number(r.qty) > 0)
-            ? "Enter a quantity above 0"
+            ? ["Enter a quantity above 0", "qty"]
             : priced && r.rate !== "" && Number.isNaN(Number(r.rate))
-              ? "Enter a valid rate"
-              : "";
+              ? ["Enter a valid rate", "rate"]
+              : ["", undefined];
     if (err) bad++;
-    return { ...r, err };
+    return { ...r, err, errAt };
   });
   setRows(next);
   if (bad) return null;
@@ -121,6 +124,12 @@ export function checkRows(areas: VoArea[], rows: ElRow[], priced: boolean, setRo
 }
 
 export const filledCount = (rows: ElRow[]) => rows.filter(filled).length;
+
+/** No line filled in: the message goes under the Work field of the first row. */
+export const markEmpty = (rows: ElRow[], text: string): ElRow[] => rows.map((r, i) => (i === 0 ? { ...r, err: text, errAt: "work" } : r));
+
+/** error / helperText of one field of a row (the row's error is shown under the field it belongs to). */
+const fieldErr = (r: ElRow, at: ErrAt) => (r.err && r.errAt === at ? { error: true, helperText: r.err } : {});
 
 // ---------- the Work cell: type words or a code; pick an NHF code to fill it ----------
 const WorkCell: React.FC<{ row: ElRow; priced: boolean; onChange: (patch: Partial<ElRow>) => void; onEnter: () => void }> = ({ row, priced, onChange, onEnter }) => {
@@ -187,6 +196,7 @@ const WorkCell: React.FC<{ row: ElRow; priced: boolean; onChange: (patch: Partia
         renderInput={(params) => (
           <CustomTextField
             {...params}
+            {...fieldErr(row, "work")}
             placeholder="NHF code or words, e.g. 4328 carpet"
             onFocus={() => setFocus(true)}
             onBlur={() => setFocus(false)}
@@ -287,13 +297,14 @@ export const ElementRows: React.FC<{ areas: VoArea[]; rows: ElRow[]; setRows: (r
                         options={roomOptions}
                         value={r.room}
                         clearable={false}
+                        {...(r.room === "__new" ? {} : fieldErr(r, "room"))}
                         onChange={(v) => {
                           const a = areas.find((x) => String(x.node_id) === v);
                           set(i, { room: v ?? "__new", group: a?.node_id ?? null, el: "", newEl: "", err: "" });
                         }}
                       />
                       {r.room === "__new" && (
-                        <CustomTextField fullWidth size="small" sx={{ mt: 0.75 }} placeholder="Area name" value={r.newRoom} onChange={(e: any) => set(i, { newRoom: e.target.value.slice(0, 191), err: "" })} />
+                        <CustomTextField fullWidth size="small" sx={{ mt: 0.75 }} placeholder="Area name" {...fieldErr(r, "room")} value={r.newRoom} onChange={(e: any) => set(i, { newRoom: e.target.value.slice(0, 191), err: "" })} />
                       )}
                     </TableCell>
                     <TableCell>
@@ -312,12 +323,12 @@ export const ElementRows: React.FC<{ areas: VoArea[]; rows: ElRow[]; setRows: (r
                     </TableCell>
                     <TableCell>
                       {r.room === "__new" ? (
-                        <CustomTextField fullWidth size="small" placeholder="Element name" value={r.newEl} onChange={(e: any) => set(i, { el: "__new", newEl: e.target.value.slice(0, 255), err: "" })} />
+                        <CustomTextField fullWidth size="small" placeholder="Element name" {...fieldErr(r, "el")} value={r.newEl} onChange={(e: any) => set(i, { el: "__new", newEl: e.target.value.slice(0, 255), err: "" })} />
                       ) : (
                         <>
-                          <SearchSelect options={elOptions} value={r.el} placeholder="Choose…" clearable={false} onChange={(v) => set(i, { el: v ?? "", err: "" })} />
+                          <SearchSelect options={elOptions} value={r.el} placeholder="Choose…" clearable={false} {...(r.el === "__new" ? {} : fieldErr(r, "el"))} onChange={(v) => set(i, { el: v ?? "", err: "" })} />
                           {r.el === "__new" && (
-                            <CustomTextField fullWidth size="small" sx={{ mt: 0.75 }} placeholder="Element name" value={r.newEl} onChange={(e: any) => set(i, { newEl: e.target.value.slice(0, 255), err: "" })} />
+                            <CustomTextField fullWidth size="small" sx={{ mt: 0.75 }} placeholder="Element name" {...fieldErr(r, "el")} value={r.newEl} onChange={(e: any) => set(i, { newEl: e.target.value.slice(0, 255), err: "" })} />
                           )}
                         </>
                       )}
@@ -332,6 +343,7 @@ export const ElementRows: React.FC<{ areas: VoArea[]; rows: ElRow[]; setRows: (r
                             fullWidth
                             size="small"
                             placeholder="Qty"
+                            {...fieldErr(r, "qty")}
                             value={r.qty}
                             inputProps={{ inputMode: "decimal" }}
                             onChange={(e: any) => /^\d{0,8}(\.\d{0,3})?$/.test(e.target.value) && set(i, { qty: e.target.value, err: "" })}
@@ -345,6 +357,7 @@ export const ElementRows: React.FC<{ areas: VoArea[]; rows: ElRow[]; setRows: (r
                             fullWidth
                             size="small"
                             placeholder="Rate"
+                            {...fieldErr(r, "rate")}
                             value={r.rate}
                             inputProps={{ inputMode: "decimal" }}
                             onChange={(e: any) => /^\d{0,8}(\.\d{0,4})?$/.test(e.target.value) && set(i, { rate: e.target.value, err: "" })}
@@ -370,17 +383,6 @@ export const ElementRows: React.FC<{ areas: VoArea[]; rows: ElRow[]; setRows: (r
                       </Tooltip>
                     </TableCell>
                   </TableRow>
-                  {r.err && (
-                    <TableRow>
-                      <TableCell />
-                      <TableCell colSpan={priced ? 9 : 6} sx={{ py: "4px !important", color: "error.main" }}>
-                        <Stack direction="row" spacing={0.5} alignItems="center">
-                          <IconAlertCircle size={14} />
-                          <Typography variant="caption">{r.err}</Typography>
-                        </Stack>
-                      </TableCell>
-                    </TableRow>
-                  )}
                 </React.Fragment>
               );
             })}
