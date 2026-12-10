@@ -132,10 +132,9 @@ const TemplateEditor = ({templateId}: Props) => {
     const shownVersion = latest && !dirty && !template?.has_unpublished_changes ? latest.version_no : nextVersion;
     const fieldValues = useMemo(
         () => ({
-            ...(user?.company_name ? {company_name: user.company_name} : {}),
             version: `v${shownVersion}`,
         }),
-        [user?.company_name, shownVersion],
+        [shownVersion],
     );
     const usedKeys = useMemo(() => new Set([...body.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)].map((m) => m[1])), [body]);
 
