@@ -345,20 +345,23 @@ export async function searchPlaces(
 
   return new Promise((resolve) => {
     const service = new google.maps.places.AutocompleteService();
-    service.getPlacePredictions({ input: trimmed, sessionToken: getPlacesSessionToken() }, (results, status) => {
-      if (status !== google.maps.places.PlacesServiceStatus.OK || !results) {
-        resolve([]);
-        return;
-      }
-      resolve(
-        results.slice(0, 6).map((item) => ({
-          id: item.place_id,
-          label: item.description,
-          source: "google" as const,
-          placeId: item.place_id,
-        })),
-      );
-    });
+    service.getPlacePredictions(
+      { input: trimmed, sessionToken: getPlacesSessionToken() },
+      (results, status) => {
+        if (status !== google.maps.places.PlacesServiceStatus.OK || !results) {
+          resolve([]);
+          return;
+        }
+        resolve(
+          results.slice(0, 6).map((item) => ({
+            id: item.place_id,
+            label: item.description,
+            source: "google" as const,
+            placeId: item.place_id,
+          })),
+        );
+      },
+    );
   });
 }
 
@@ -377,29 +380,32 @@ export function resolvePrediction(item: Prediction): Promise<{
       const service = new google.maps.places.PlacesService(
         document.createElement("div"),
       );
-      service.getDetails({
-        placeId: item.placeId!,
-        fields: ["formatted_address", "geometry", "address_components"],
-        sessionToken: consumePlacesSessionToken(),
-      }, (place, status) => {
-        if (
-          status !== google.maps.places.PlacesServiceStatus.OK ||
-          !place?.geometry?.location
-        ) {
-          resolve({ street: item.label, postcode: "", lat: null, lng: null });
-          return;
-        }
-        const postcode =
-          place.address_components?.find((part) =>
-            part.types.includes("postal_code"),
-          )?.long_name || "";
-        resolve({
-          street: place.formatted_address || item.label,
-          postcode,
-          lat: place.geometry.location.lat(),
-          lng: place.geometry.location.lng(),
-        });
-      });
+      service.getDetails(
+        {
+          placeId: item.placeId!,
+          fields: ["formatted_address", "geometry", "address_components"],
+          sessionToken: consumePlacesSessionToken(),
+        },
+        (place, status) => {
+          if (
+            status !== google.maps.places.PlacesServiceStatus.OK ||
+            !place?.geometry?.location
+          ) {
+            resolve({ street: item.label, postcode: "", lat: null, lng: null });
+            return;
+          }
+          const postcode =
+            place.address_components?.find((part) =>
+              part.types.includes("postal_code"),
+            )?.long_name || "";
+          resolve({
+            street: place.formatted_address || item.label,
+            postcode,
+            lat: place.geometry.location.lat(),
+            lng: place.geometry.location.lng(),
+          });
+        },
+      );
     });
   }
 
@@ -547,20 +553,21 @@ function AddressWorkspace({ embedded = false }: AddressWorkspaceProps) {
     initialPagination: { pageIndex: 0, pageSize: 50 },
   });
 
-  const fetchProjects = useCallback(async () => {
-    if (!companyId) return;
+  const fetchProjects = async () => {
     try {
-      const res = await api.get(`project/get?company_id=${companyId}`);
-      setProjects(asList<ProjectOption>(res.data?.info));
-    } catch (error) {
-      console.error(error);
+      const res = await api.get("expense/get-resources");
+      if (res.data?.IsSuccess) {
+        setProjects(asList<ProjectOption>(res.data?.projects));
+      }
+    } catch (err) {
+      console.error("Failed to fetch resources", err);
     }
-  }, [companyId]);
+  };
 
   useEffect(() => {
     fetchProjects();
-  }, [fetchProjects]);
-
+  }, [companyId]);
+  
   // Loads every case of a parent address (no paging).
   const loadCases = useCallback(
     async (parentId: number) => {
@@ -2468,7 +2475,9 @@ function AddAddressDialog({
 
   useEffect(() => {
     if (!open) return;
-    const ready = draftsToShow(mode, sites).filter((site) => site.street.trim());
+    const ready = draftsToShow(mode, sites).filter((site) =>
+      site.street.trim(),
+    );
     if (!ready.length) {
       setSites((current) =>
         current.map((site) =>

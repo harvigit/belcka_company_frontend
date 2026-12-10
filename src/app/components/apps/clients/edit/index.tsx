@@ -64,17 +64,14 @@ const EditClient = ({ open, onClose, onWorkUpdated, id }: Props) => {
   const session = useSession();
   const user = session.data?.user as User & { company_id?: number | null };
 
-  // Fetch all projects
   const fetchProjects = async () => {
     try {
-      const res: AxiosResponse<any> = await api.get(
-        `project/get?company_id=${user.company_id}`
-      );
-      if (res.data?.info) {
-        setProjects(res.data.info);
+      const res = await api.get("expense/get-resources");
+      if (res.data?.IsSuccess) {
+        setProjects(res.data?.projects);
       }
     } catch (err) {
-      console.error("Failed to fetch projects", err);
+      console.error("Failed to fetch resources", err);
     }
   };
 
@@ -83,7 +80,7 @@ const EditClient = ({ open, onClose, onWorkUpdated, id }: Props) => {
     if (!id) return;
     try {
       const res: AxiosResponse<any> = await api.get(
-        `company-clients/get?company_id=${user.company_id}&client_id=${id}`
+        `company-clients/get?company_id=${user.company_id}&client_id=${id}`,
       );
       if (res.data?.info?.length > 0) {
         const client = res.data.info[0];
@@ -94,7 +91,7 @@ const EditClient = ({ open, onClose, onWorkUpdated, id }: Props) => {
         setEmail(client.email || "");
         // When setting expireDate from API
         setExpireDate(
-          client.expire_date ? client.expire_date.split("T")[0] : ""
+          client.expire_date ? client.expire_date.split("T")[0] : "",
         );
 
         const clientProjectIds = client.project_ids
@@ -103,7 +100,7 @@ const EditClient = ({ open, onClose, onWorkUpdated, id }: Props) => {
           .filter((id: any) => !isNaN(id));
 
         const matchedProjects = projects.filter((project) =>
-          clientProjectIds.includes(project.id)
+          clientProjectIds.includes(project.id),
         );
 
         setSelectedProjects(matchedProjects);
@@ -145,7 +142,7 @@ const EditClient = ({ open, onClose, onWorkUpdated, id }: Props) => {
 
       const response: AxiosResponse<any> = await api.post(
         "company-clients/edit",
-        payload
+        payload,
       );
 
       if (response.data.IsSuccess) {
