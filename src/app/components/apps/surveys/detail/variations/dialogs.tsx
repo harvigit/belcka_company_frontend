@@ -12,7 +12,7 @@ import { SearchSelect } from "@/app/components/apps/surveys/shared/SearchSelect"
 import { unitLabel } from "@/app/components/apps/surveys/shared/units";
 import { apiMessage } from "../../settings/nhf-rates/types";
 import { money } from "../scope";
-import { ElRow, ElementRows, checkRows, newRow, rowOf } from "./ElementRows";
+import { ElRow, ElementRows, checkRows, markEmpty, newRow, rowOf } from "./ElementRows";
 import { VoDetail, VoSetup, plural } from "./types";
 import { NO_OTHER_SURVEYOR_TEXT, NO_SURVEYORS_TEXT } from "../../list/types";
 
@@ -106,7 +106,7 @@ export const PricedLinesDialog: React.FC<Common & { setup: VoSetup }> = ({ d, se
   const save = () => {
     const list = checkRows(setup.areas, rows, true, setRows);
     if (!list) return;
-    if (!list.length) return toast.error("Fill in at least one line");
+    if (!list.length) return setRows(markEmpty(rows, "Fill in at least one line"));
     call(() => api.post(`${base(d)}/priced-lines`, { rows: list }), "Could not add the lines.", setBusy, onDone);
   };
   return (
