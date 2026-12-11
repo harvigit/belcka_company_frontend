@@ -115,14 +115,18 @@ export function hasAnyPermission(
     return permissionNames.some((name) => hasPermission(permissions, name));
 }
 
+// Menu slugs a company admin always sees, whatever their Admin set says (no lock-out).
+const ADMIN_ALWAYS_SLUGS = ["permission_access", "settings"];
+
 export function canAccessMenuItem(
     item: MenuAccessItem | null | undefined,
     permissions: Permission[],
     isAdmin: boolean
 ): boolean {
     if (!item || item.subheader || item.navlabel) return false;
-    if (isAdmin) return true;
-    if (item.slug === "health_safety") return false;
+    // Admins follow their Admin set too; these pages stay theirs so they can always fix their access.
+    if (isAdmin && ADMIN_ALWAYS_SLUGS.includes(item.slug || "")) return true;
+    if (!isAdmin && item.slug === "health_safety") return false;
 
     if (item.children && item.children.length > 0) {
         return item.children.some((child) => canAccessMenuItem(child, permissions, isAdmin))
@@ -140,7 +144,7 @@ export function filterSidebarMenuItems<T extends MenuAccessItem>(
     isAdmin: boolean
 ): T[] {
     const withVisibleChildren = items.map((item) => {
-        if (!isAdmin && item.children && item.children.length > 0) {
+        if (item.children && item.children.length > 0) {
             return {
                 ...item,
                 children: item.children.filter((child) =>
@@ -173,16 +177,14 @@ export function getFirstAccessibleWebPath(
     permissions: Permission[],
     isAdmin: boolean
 ): string {
-    if (isAdmin) return "/apps/users/list";
-
     for (const item of MenuItems as NavGroup[]) {
         if (item.subheader || item.navlabel || !item.href) continue;
-        if (canAccessMenuItem(item, permissions, false)) {
+        if (canAccessMenuItem(item, permissions, isAdmin)) {
             return item.href;
         }
     }
 
-    return "/dashboard";
+    return isAdmin ? "/apps/permission-access" : "/dashboard";
 }
 
 export async function resolvePostLoginPath(user?: {
@@ -198,12 +200,10 @@ export async function resolvePostLoginPath(user?: {
         setAccessToken(token);
     }
 
-    if (Number(user.user_role_id) === 1) {
-        return "/apps/users/list";
-    }
+    const isAdmin = Number(user.user_role_id) === 1;
 
     if (!user.id || user.company_id === undefined || user.company_id === null) {
-        return "/dashboard";
+        return isAdmin ? "/apps/users/list" : "/dashboard";
     }
 
     try {
@@ -211,9 +211,9 @@ export async function resolvePostLoginPath(user?: {
             Number(user.id),
             Number(user.company_id)
         );
-        return getFirstAccessibleWebPath(permissions, false);
+        return getFirstAccessibleWebPath(permissions, isAdmin);
     } catch (error) {
         console.error("Error resolving post-login path:", error);
-        return "/dashboard";
+        return isAdmin ? "/apps/users/list" : "/dashboard";
     }
 }

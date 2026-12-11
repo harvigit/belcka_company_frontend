@@ -29,6 +29,7 @@ import {
   IconCertificate,
   IconClipboardCheck,
   IconNotes,
+  IconShieldLock,
 } from "@tabler/icons-react";
 import { NavGroup } from "@/app/(DashboardLayout)/types/layout/sidebar";
 import { IconTicket } from "@tabler/icons-react";
@@ -55,6 +56,14 @@ const MenuItems: NavGroup[] = [
     slug: "users",
     icon: IconUsers,
     href: "/apps/users/list",
+  },
+  {
+    id: uniqueId(),
+    title: "Permission Access",
+    // Company admins only: no permission has this slug, so the sidebar shows it to admins alone.
+    slug: "permission_access",
+    icon: IconShieldLock,
+    href: "/apps/permission-access",
   },
   {
     id: uniqueId(),

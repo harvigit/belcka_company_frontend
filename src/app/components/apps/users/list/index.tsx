@@ -314,6 +314,9 @@ const TablePagination = () => {
     const [lastName, setlastName] = useState('');
     const [selectedTeam, setSelectedTeam] = useState<any>(0);
     const [selectedTrade, setSelectedTrade] = useState<any>(0);
+    // Permission set picked in the invite form (empty = the company's default set).
+    const [inviteSets, setInviteSets] = useState<{ id: number; name: string; type: string; is_default: boolean; web_count: number; app_count: number }[]>([]);
+    const [inviteSetId, setInviteSetId] = useState<number | ''>('');
     const [phone, setPhone] = useState('');
     const [extension, setExtension] = useState('+44');
     const [nationalPhone, setNationalPhone] = useState('');
@@ -590,6 +593,18 @@ const TablePagination = () => {
         setSelectedUser(null);
     };
 
+    // Sets offered in the invite form (company admins only; Admin is given with "Make admin").
+    useEffect(() => {
+        if (!inviteUser || !isAuthenticatedUserAdmin) return;
+        api.get('permission-sets/get')
+            .then((res) => {
+                const list = (res.data.info || []).filter((s: any) => s.type !== 'admin');
+                setInviteSets(list);
+                setInviteSetId(list.find((s: any) => s.is_default)?.id ?? '');
+            })
+            .catch(() => setInviteSets([]));
+    }, [inviteUser, isAuthenticatedUserAdmin]);
+
     const formatDate = (date?: Date | string | null) => {
         if (!date) return '-';
         try {
@@ -612,6 +627,7 @@ const TablePagination = () => {
                 trade_id: selectedTrade.id,
                 phone: nationalPhone,
                 extension: extension,
+                permission_set_id: inviteSetId || null,
             };
 
             const response = await api.post('invite-user', payload);
@@ -3003,6 +3019,25 @@ const TablePagination = () => {
                                                 />
                                             )}
                                         />
+                                        {inviteSets.length > 0 && (
+                                            <>
+                                                <Typography variant="body2" mt={2}>
+                                                    {t('Permission set')}
+                                                </Typography>
+                                                <CustomSelect
+                                                    fullWidth
+                                                    value={inviteSetId}
+                                                    onChange={(e: any) => setInviteSetId(Number(e.target.value))}
+                                                >
+                                                    {inviteSets.map((s) => (
+                                                        <MenuItem key={s.id} value={s.id}>
+                                                            {s.name}
+                                                            {s.is_default ? ` (${t('default')})` : ''} · Web {s.web_count} · App {s.app_count}
+                                                        </MenuItem>
+                                                    ))}
+                                                </CustomSelect>
+                                            </>
+                                        )}
                                     </Grid>
                                 </Grid>
                                 <Box>
