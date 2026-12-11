@@ -99,14 +99,15 @@ const AuthRegister = ({ open, onClose, onWorkUpdated }: Props) => {
 
   const fetchProjects = async () => {
     try {
-      const res = await api.get(`project/get?company_id=${user.company_id}`);
-      if (res.data?.info) {
-        setProjects(res.data.info);
+      const res = await api.get("expense/get-resources");
+      if (res.data?.IsSuccess) {
+        setProjects(res.data?.projects);
       }
     } catch (err) {
-      console.error("Failed to fetch projects", err);
+      console.error("Failed to fetch resources", err);
     }
   };
+
   useEffect(() => {
     if (user.company_id) {
       fetchProjects();
@@ -127,7 +128,7 @@ const AuthRegister = ({ open, onClose, onWorkUpdated }: Props) => {
     } else {
       fallbackCopyCode(codeToCopy);
     }
-    onClose()
+    onClose();
   };
 
   const fallbackCopyCode = (codeToCopy: string) => {
@@ -147,7 +148,7 @@ const AuthRegister = ({ open, onClose, onWorkUpdated }: Props) => {
   };
   return (
     <>
-      <Box sx={{ p: 3,pt:1, marginBottom: 4 }}>
+      <Box sx={{ p: 3, pt: 1, marginBottom: 4 }}>
         <Grid
           size={{
             xs: 12,
@@ -230,7 +231,9 @@ const AuthRegister = ({ open, onClose, onWorkUpdated }: Props) => {
                 </Box>
                 <Box display={"flex"} gap={3}>
                   <Box className="form_inputs" mt={3}>
-                    <Typography variant="caption">Select Expiry time</Typography>
+                    <Typography variant="caption">
+                      Select Expiry time
+                    </Typography>
                     <CustomTextField
                       type="date"
                       id="invite_date"
