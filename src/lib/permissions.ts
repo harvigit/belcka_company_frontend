@@ -233,6 +233,7 @@ export function filterSidebarMenuItems<T extends MenuAccessItem>(
 const LANDING_PAGE_ORDER = [
     "/apps/users/list",
     "/apps/permission-access",
+    "/apps/teams/list",
     "/apps/time-clock/list",
     "/apps/time-tracking/list",
     "/apps/project/list",

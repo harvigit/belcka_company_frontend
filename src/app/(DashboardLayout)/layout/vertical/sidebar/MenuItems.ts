@@ -30,6 +30,7 @@ import {
   IconUserPin,
   IconUsers,
   IconUsersGroup,
+  IconUserPlus,
 } from "@tabler/icons-react";
 import { NavGroup } from "@/app/(DashboardLayout)/types/layout/sidebar";
 import { ADMIN_SECTIONS, adminSectionAccess, adminSectionHref } from "@/app/components/apps/admin-settings/sections-meta";
@@ -120,6 +121,14 @@ const MenuItems: NavGroup[] = [
     },
     { title: "Contracts", slug: "contracts", icon: IconFileText, href: "/apps/contracts" },
     { title: "Documents", slug: "documents", icon: IconCertificate, href: "/apps/certificates" },
+    {
+      title: "Teams",
+      slug: "teams",
+      icon: IconUserPlus,
+      href: "/apps/teams/list",
+      // Team details, archive, create and edit (/apps/teams/...) stay under Teams.
+      matchRoutes: ["/apps/teams"],
+    },
   ]),
 
   // ---------------------------------------------------------------- H&S & Compliance
@@ -186,7 +195,7 @@ const MenuItems: NavGroup[] = [
   })),
 
   // ---------------------------------------------------------------- Top Bar
-  // As on Permission Access ("Top Bar": Time Tracking). Teams, Forms, Requests, Conflicts and
+  // As on Permission Access ("Top Bar": Time Tracking). Forms, Requests, Conflicts and
   // Knowledge Base are not web permissions there (switched off for the web), so they are not listed.
   { navlabel: true, subheader: "Top Bar" },
   { id: uniqueId(), title: "Time Tracking", slug: "time_tracking", icon: IconReport, href: "/apps/time-tracking/list" },
