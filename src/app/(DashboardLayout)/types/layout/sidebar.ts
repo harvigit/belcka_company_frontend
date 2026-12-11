@@ -21,6 +21,8 @@ export type NavGroup = {
   matchRoutes?: string[];
   // A sub-department (e.g. "Commercial 1"): one sidebar link; its children are its pages, shown as tabs.
   subDepartment?: boolean;
+  // Shown by this department / sub-department switch of the user's permission set (Permission Access).
+  webGroup?: string;
 };
 
 export interface ItemType {

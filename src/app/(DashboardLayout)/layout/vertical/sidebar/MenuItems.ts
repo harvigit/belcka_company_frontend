@@ -32,7 +32,7 @@ import {
   IconUsersGroup,
 } from "@tabler/icons-react";
 import { NavGroup } from "@/app/(DashboardLayout)/types/layout/sidebar";
-import { ADMIN_SECTIONS, adminSectionHref } from "@/app/components/apps/admin-settings/sections-meta";
+import { ADMIN_SECTIONS, adminSectionAccess, adminSectionHref } from "@/app/components/apps/admin-settings/sections-meta";
 
 // The sidebar follows the Permission Access page (web permissions), in the same order:
 // department heading → sub-department ("Commercial 1", "Bookkeeper 1", ...) → its pages.
@@ -174,12 +174,10 @@ const MenuItems: NavGroup[] = [
     icon: IconShieldLock,
     href: "/apps/permission-access",
   },
+  // Each follows its own switch on Permission Access (no permission of its own); see adminSectionAccess.
   ...ADMIN_SECTIONS.map((section) => ({
     id: uniqueId(),
-    title: section.title,
-    // Admin General 1: admins and the Settings permission (as the Admin Panel was).
-    // The module settings sections: company admins only (admin_settings is no permission's slug).
-    slug: section.adminOnly ? "admin_settings" : "settings",
+    ...adminSectionAccess(section),
     icon: section.icon,
     href: adminSectionHref(section),
   })),

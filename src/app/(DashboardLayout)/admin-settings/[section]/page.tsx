@@ -24,8 +24,8 @@ const AdminSettingsSectionPage = () => {
 
     return (
         <PageContainer title="Account Setting" description="System Administration settings">
-            {/* Same access as the Admin Panel had: company admins, or the Settings permission. */}
-            {user?.user_role_id === 1 ? content : <PermissionGuard permission="Settings">{content}</PermissionGuard>}
+            {/* Which sections a user may open is decided inside (same rule as the sidebar). */}
+            {user?.user_role_id === 1 ? content : <PermissionGuard>{content}</PermissionGuard>}
         </PageContainer>
     );
 };

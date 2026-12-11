@@ -19,6 +19,10 @@ export interface Permission {
     slug?: string;
     is_web: boolean | number;
     status: number;
+    // A department / sub-department switch of the user's permission set (added by getUserPermissions).
+    // Never a web permission itself, so it does not count as page access anywhere.
+    web_group?: boolean;
+    enabled?: boolean;
 }
 
 export interface UserPermissions {
@@ -31,8 +35,39 @@ type MenuAccessItem = {
     slug?: string;
     title?: string;
     href?: string;
+    // Shown by this department / sub-department switch of the user's permission set.
+    webGroup?: string;
     children?: MenuAccessItem[];
 };
+
+const WEB_GROUP_PREFIX = "web_group:";
+
+// The API's web_groups (the user's set; null when not on a set) kept next to the permissions,
+// so they share the cache and every screen that loads permissions.
+export function webGroupEntries(webGroups: unknown): Permission[] {
+    if (!Array.isArray(webGroups)) return [];
+    return webGroups
+        .filter((group) => typeof group?.slug === "string")
+        .map((group) => ({
+            id: 0,
+            name: WEB_GROUP_PREFIX + group.slug,
+            slug: WEB_GROUP_PREFIX + group.slug,
+            is_web: false,
+            status: 0,
+            web_group: true,
+            enabled: Boolean(group.enabled),
+        }));
+}
+
+/** The user is on a permission set, so its department / sub-department switches apply. */
+export function isOnPermissionSet(permissions: Permission[] | null | undefined): boolean {
+    return Boolean(permissions?.some((perm) => perm.web_group));
+}
+
+/** A department / sub-department switch of the user's set is on (it and its department). */
+export function isWebGroupOn(permissions: Permission[] | null | undefined, groupSlug: string): boolean {
+    return Boolean(permissions?.some((perm) => perm.web_group && perm.slug === WEB_GROUP_PREFIX + groupSlug && perm.enabled));
+}
 
 export async function getUserPermissions(
     userId: number,
@@ -57,7 +92,7 @@ export async function getUserPermissions(
             };
 
             const response = await api.post("/dashboard/user-permissions", payload);
-            const permissions = response.data.permissions || [];
+            const permissions = [...(response.data.permissions || []), ...webGroupEntries(response.data.web_groups)];
             writeUserPermissionsCache(userId, companyId, permissions);
             return permissions;
         } catch (error) {
@@ -116,7 +151,8 @@ export function hasAnyPermission(
 }
 
 // Menu slugs a company admin always sees, whatever their Admin set says (no lock-out).
-// admin_settings: System Administration sections with module settings (no permission has this slug).
+// settings / admin_settings: System Administration sections, for admins who are not on a set
+// (admins on a set follow its switches, see webGroup below). admin_settings is no permission's slug.
 const ADMIN_ALWAYS_SLUGS = ["permission_access", "settings", "admin_settings"];
 
 export function canAccessMenuItem(
@@ -125,9 +161,13 @@ export function canAccessMenuItem(
     isAdmin: boolean
 ): boolean {
     if (!item || item.subheader || item.navlabel) return false;
+    // Pages without a permission of their own (System Administration > Admin General 1, ...) follow
+    // their switch on Permission Access, for admins too. Users not on a set keep the rules below.
+    if (item.webGroup && isOnPermissionSet(permissions)) return isWebGroupOn(permissions, item.webGroup);
     // Admins follow their Admin set too; these pages stay theirs so they can always fix their access.
     if (isAdmin && ADMIN_ALWAYS_SLUGS.includes(item.slug || "")) return true;
-    if (!isAdmin && item.slug === "health_safety") return false;
+    // Users on a set get Health & Safety when the set has it on; others keep the old rule (admins only).
+    if (!isAdmin && item.slug === "health_safety" && !isOnPermissionSet(permissions)) return false;
     // Group Report opens on the Bookkeeper page, so it needs Bookkeeper access, then the page's own
     // rule: admins, or users with the Group Report permission.
     if (item.slug === "group-report") {

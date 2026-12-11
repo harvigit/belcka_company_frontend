@@ -245,7 +245,7 @@ const SetEditor = ({setId, sets, onBack, onSaved, onOpen}: {setId: number; sets:
 
             {locked ? (
                 <Alert severity="info" icon={<IconLock size={20} />} sx={{mb: 2}}>
-                    Company admins are on this set{set.user_count ? ` (${set.user_count})` : ''} and get the changes as soon as you save. Permission Access and Admin Panel always stay
+                    Company admins are on this set{set.user_count ? ` (${set.user_count})` : ''} and get the changes as soon as you save. Permission Access always stays
                     open for admins. This set cannot be renamed, deleted or made the default for new users.
                 </Alert>
             ) : set.user_count ? (

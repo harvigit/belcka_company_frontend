@@ -4,6 +4,9 @@ type CachedPermission = {
     slug?: string;
     is_web: boolean | number;
     status: number;
+    // A department / sub-department switch of the user's permission set (see lib/permissions.ts).
+    web_group?: boolean;
+    enabled?: boolean;
 };
 
 const STORAGE_KEY = "belcka_user_permissions_cache";
@@ -20,6 +23,14 @@ const inflightRequests = new Map<string, Promise<CachedPermission[]>>();
 
 export function getUserPermissionsCacheKey(userId: number, companyId: number): string {
     return `${userId}:${companyId}`;
+}
+
+// Fired after a permission set or a user's set changed, so open screens (sidebar, guards) load again.
+export const USER_PERMISSIONS_CHANGED_EVENT = "belcka:user-permissions-changed";
+
+export function notifyUserPermissionsChanged(): void {
+    clearUserPermissionsCache();
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(USER_PERMISSIONS_CHANGED_EVENT));
 }
 
 export function clearUserPermissionsCache(): void {

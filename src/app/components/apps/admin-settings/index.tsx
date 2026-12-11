@@ -2,8 +2,9 @@
 
 import * as React from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Box, Snackbar, Tab, Tabs } from '@mui/material';
+import { Box, Button, Snackbar, Tab, Tabs, Typography } from '@mui/material';
 import {
     IconAlertOctagon,
     IconAlertTriangle,
@@ -36,7 +37,9 @@ import {
 } from '@tabler/icons-react';
 import { useSession } from 'next-auth/react';
 import { User } from 'next-auth';
-import { ADMIN_SECTIONS, adminSectionHref } from './sections-meta';
+import { usePermissions } from '@/hooks/usePermissions';
+import { canAccessMenuItem } from '@/lib/permissions';
+import { ADMIN_SECTIONS, adminSectionAccess, adminSectionHref } from './sections-meta';
 
 // Each settings screen loads only when its tab is opened.
 const load = <P,>(loader: () => Promise<{ default: React.ComponentType<P> }>) => dynamic(loader, { ssr: false });
@@ -151,16 +154,21 @@ const AdminSettings = ({ sectionPath }: { sectionPath?: string }) => {
     const session = useSession();
     const user = session.data?.user as User & { company_id?: number | null; user_role_id?: number };
     const isAdmin = user?.user_role_id === 1;
+    const { permissions, loading } = usePermissions();
 
-    const allowed = React.useMemo(() => ADMIN_SECTIONS.filter((s) => isAdmin || !s.adminOnly), [isAdmin]);
+    // Same rule as the sidebar: the section's switch on Permission Access (see adminSectionAccess).
+    const allowed = React.useMemo(
+        () => (loading ? [] : ADMIN_SECTIONS.filter((s) => canAccessMenuItem(adminSectionAccess(s), permissions, isAdmin))),
+        [loading, permissions, isAdmin],
+    );
     const section = allowed.find((s) => s.path === sectionPath);
     const tabs = section ? SECTION_TABS[section.id] ?? [] : [];
 
     // An unknown section, or one this user may not open: go to the first one they can.
     React.useEffect(() => {
-        if (session.status !== 'authenticated' || section || !allowed.length) return;
+        if (session.status !== 'authenticated' || loading || section || !allowed.length) return;
         router.replace(adminSectionHref(allowed[0]));
-    }, [session.status, section, allowed, router]);
+    }, [session.status, loading, section, allowed, router]);
 
     const [tabId, setTabId] = React.useState<string | null>(null);
     const [savedOpen, setSavedOpen] = React.useState(false);
@@ -183,7 +191,21 @@ const AdminSettings = ({ sectionPath }: { sectionPath?: string }) => {
         onSaved: () => setSavedOpen(true),
     };
 
-    if (!section) return null;
+    if (!section) {
+        if (loading || session.status !== 'authenticated' || allowed.length) return null;
+        // Every section is switched off for this user (or they are not allowed any).
+        return (
+            <Box sx={{ minHeight: '60vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, textAlign: 'center' }}>
+                <Typography variant="h4" fontWeight={600}>
+                    Access Denied
+                </Typography>
+                <Typography color="text.secondary">You don&apos;t have permission to access this page.</Typography>
+                <Button component={Link} href="/dashboard" variant="contained">
+                    Go to Dashboard
+                </Button>
+            </Box>
+        );
+    }
 
     return (
         // Fixed to the screen like Permission Access: tabs stay, the content scrolls inside.
