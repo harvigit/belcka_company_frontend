@@ -36,7 +36,7 @@ import { ADMIN_SECTIONS, adminSectionAccess, adminSectionHref } from "@/app/comp
 
 // The sidebar follows the Permission Access page (web permissions), in the same order:
 // department heading → sub-department ("Commercial 1", "Bookkeeper 1", ...) → its pages.
-// A sub-department opens its first page; its pages show as tabs at the top (DepartmentTabs in the header).
+// A sub-department opens its first page; its pages show as tabs on top of the page card (layout/shared/DepartmentTabs).
 // Only pages are tabs: permissions that switch actions inside a page (PayPilot's Create / Send /
 // Approve Invoices, Customers, Record Payments, Answer Payment Queries) are not.
 // Pages are shown by permission (`slug`, or `title` as the permission name) — see lib/permissions.ts.

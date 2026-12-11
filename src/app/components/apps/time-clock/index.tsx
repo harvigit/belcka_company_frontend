@@ -2893,7 +2893,7 @@ const TimeClock = ({queryParams}: Props) => {
     return (
         <Box
             sx={{
-                height: 'calc(100vh - 100px)',
+                height: 'calc(100vh - 100px - var(--department-tabs-height, 0px))',
                 display: 'flex',
                 flexDirection: 'column',
             }}

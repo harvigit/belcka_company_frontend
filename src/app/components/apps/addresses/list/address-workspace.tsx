@@ -884,7 +884,7 @@ function AddressWorkspace({ embedded = false }: AddressWorkspaceProps) {
     <Box
       sx={{
         flex: 1,
-        height: embedded ? "100%" : "calc(100vh - 140px)",
+        height: embedded ? "100%" : "calc(100vh - 140px - var(--department-tabs-height, 0px))",
         minHeight: 0,
         display: "flex",
         flexDirection: "column",

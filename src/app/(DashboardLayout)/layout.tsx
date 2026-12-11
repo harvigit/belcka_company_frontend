@@ -11,6 +11,7 @@ import Navigation from "./layout/horizontal/navbar/Navigation";
 import HorizontalHeader from "./layout/horizontal/header/Header";
 import { CustomizerContext } from "@/app/context/customizerContext";
 import AuthGuard from "@/app/auth/AuthGuard";
+import DepartmentTabs, { useDepartmentPageSx, useDepartmentTabs } from "./layout/shared/DepartmentTabs";
 import config from "../context/config";
 
 const MainWrapper = styled("div")(() => ({
@@ -47,6 +48,15 @@ export default function DashboardLayout({ children }: Props) {
         clearLegacyListingStateCookies();
     }, []);
 
+    // Tabs of the open sub-department ("Commercial 1": Commercial, Addresses, ...) on top of the page card.
+    const departmentTabs = useDepartmentTabs();
+    const departmentPageSx = useDepartmentPageSx(departmentTabs);
+    // Pages that size themselves on window resize (e.g. the Map) measure again when the tabs come or go.
+    const hasDepartmentTabs = Boolean(departmentTabs);
+    useEffect(() => {
+        window.dispatchEvent(new Event("resize"));
+    }, [hasDepartmentTabs]);
+
     // Show loading state while checking authentication
     if (status === "loading") {
         return null;
@@ -74,7 +84,11 @@ export default function DashboardLayout({ children }: Props) {
                                 isLayout === "boxed" ? "(7700px !important" : "100%!important",
                         }}
                     >
-                        <Box sx={{ minHeight: "calc(100vh - 170px)" }}>{children}</Box>
+                        {/* The tabs are always in the tree (null when hidden), so the page never remounts. */}
+                        <Box sx={{ minHeight: "calc(100vh - 170px)", ...departmentPageSx }}>
+                            <DepartmentTabs state={departmentTabs} />
+                            {children}
+                        </Box>
                     </Container>
                     <Customizer />
                 </PageWrapper>

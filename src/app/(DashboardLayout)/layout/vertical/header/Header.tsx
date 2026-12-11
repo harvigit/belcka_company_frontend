@@ -26,7 +26,6 @@ import { CustomizerContext } from "@/app/context/customizerContext";
 import { useTheme } from "@mui/material/styles";
 import { useState } from "react";
 import Navigation from "./Navigation";
-import DepartmentTabs from "./DepartmentTabs";
 import { useSession } from "next-auth/react";
 import { User } from "next-auth";
 import Cookies from "js-cookie";
@@ -114,10 +113,7 @@ const Header = () => {
           </>
         ) : null}
 
-        {/* Pages of the open sub-department as tabs (desktop: in this row; smaller screens: row below). */}
-        <Box sx={{ flexGrow: 1, minWidth: 0, alignSelf: "stretch", display: "flex", alignItems: "flex-end", ml: 1 }}>
-          {lgUp ? <DepartmentTabs /> : null}
-        </Box>
+        <Box flexGrow={1} />
         <Stack direction="row" alignItems="center">
           <Language />
           <Company />
@@ -174,11 +170,6 @@ const Header = () => {
           )}
         </Stack>
       </ToolbarStyled>
-      {lgDown ? (
-        <Box sx={{ px: 1, borderTop: 1, borderColor: "divider", "&:empty": { display: "none" } }}>
-          <DepartmentTabs />
-        </Box>
-      ) : null}
     </AppBarStyled>
   );
 };

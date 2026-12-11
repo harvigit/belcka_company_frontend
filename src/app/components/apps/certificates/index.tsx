@@ -692,7 +692,7 @@ const Certificates = ({ userId: profileUserId }: CertificatesProps = {}) => {
     <Guard {...guardProps}>
       <Box
         sx={{
-          height: isProfileView ? "calc(100vh - 260px)" : "calc(100vh - 100px)",
+          height: isProfileView ? "calc(100vh - 260px)" : "calc(100vh - 100px - var(--department-tabs-height, 0px))",
           minHeight: isProfileView ? 480 : undefined,
           display: "flex",
           flexDirection: "column",
