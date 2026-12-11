@@ -11,7 +11,7 @@ import { useSession } from "next-auth/react";
 import { User } from "next-auth";
 import { usePermissions } from "@/hooks/usePermissions";
 import { filterSidebarMenuItems } from "@/lib/permissions";
-import { isNavItemActive } from "./navActive";
+import { isNavItemActive, subDepartmentLink } from "./navActive";
 
 // Departments the user folded away, kept between visits on this browser.
 const FOLDED_DEPARTMENTS_KEY = "sidebar_folded_departments";
@@ -125,7 +125,16 @@ const SidebarItems = () => {
   }, [pathname, departments]);
 
   const renderItem = (item: any) =>
-    item.children ? (
+    item.subDepartment ? (
+      // One link per sub-department; its pages are the tabs at the top of the page.
+      <NavItem
+        item={subDepartmentLink(item)}
+        key={item.id}
+        pathDirect={pathDirect}
+        hideMenu={hideMenu}
+        onClick={() => setIsMobileSidebar(!isMobileSidebar)}
+      />
+    ) : item.children ? (
       <NavCollapse
         menu={item}
         pathDirect={pathDirect}

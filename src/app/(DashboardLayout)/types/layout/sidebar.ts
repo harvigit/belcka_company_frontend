@@ -19,6 +19,8 @@ export type NavGroup = {
   bgcolor?: string;
   onClick?: (event: MouseEvent<HTMLElement>) => void;
   matchRoutes?: string[];
+  // A sub-department (e.g. "Commercial 1"): one sidebar link; its children are its pages, shown as tabs.
+  subDepartment?: boolean;
 };
 
 export interface ItemType {

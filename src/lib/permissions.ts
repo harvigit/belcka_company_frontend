@@ -194,7 +194,6 @@ const LANDING_PAGE_ORDER = [
     "/apps/map",
     "/apps/expenses/list",
     "/apps/priceworks/list",
-    "/apps/tasks/list",
     "/apps/health-safety/index",
     "/apps/certificates",
     "/apps/forms",
@@ -219,10 +218,11 @@ export function getFirstAccessibleWebPath(
     permissions: Permission[],
     isAdmin: boolean
 ): string {
-    const pages = (MenuItems as NavGroup[]).filter(
+    // Sub-departments ("Commercial 1", ...) hold their pages as children.
+    const pages = (MenuItems as NavGroup[])
+        .flatMap((item) => (item.subDepartment ? item.children ?? [] : [item]))
         // Panel links (href with "?") open inside another page; never land on them.
-        (item) => !item.subheader && !item.navlabel && item.href && !item.href.includes("?")
-    );
+        .filter((item) => !item.subheader && !item.navlabel && item.href && !item.href.includes("?"));
     const rank = (href = "") => {
         const index = LANDING_PAGE_ORDER.indexOf(href);
         return index === -1 ? LANDING_PAGE_ORDER.length : index;
