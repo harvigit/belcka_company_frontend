@@ -15,19 +15,21 @@ import {
     IconCategory2,
     IconCategoryPlus,
     IconChartPie,
+    IconCoin,
     IconCoinPound,
     IconDatabase,
     IconDeviceDesktopCog,
     IconDoorExit,
     IconExclamationCircle,
     IconFileAlert,
-    IconFiles,
     IconFirstAidKit,
+    IconLock,
     IconMapPinCog,
     IconReportMedical,
     IconRulerMeasure,
     IconSettings,
     IconShoppingCart,
+    IconSquarePercentage,
     IconTicket,
     IconTiltShift,
     IconUserCheck,
@@ -46,15 +48,18 @@ const load = <P,>(loader: () => Promise<{ default: React.ComponentType<P> }>) =>
 
 // Admin General
 const NotificationSettings = load(() => import('@/app/components/apps/settings/notifications'));
+const PermissionSettings = load(() => import('@/app/components/apps/settings/permissions'));
 const TradeList = load(() => import('@/app/components/apps/settings/company-trades/list'));
 const TradeCategoryList = load(() => import('@/app/components/apps/trade-categories/list'));
 const ClientList = load(() => import('@/app/components/apps/clients/list'));
 const RemoveUsers = load(() => import('@/app/components/apps/settings/remove-users/list'));
 const RequestAction = load(() => import('@/app/components/apps/settings/request-action/list'));
 const HistoryList = load(() => import('@/app/components/apps/settings/history'));
+const AnalyticsScore = load(() => import('@/app/components/apps/analytics/score-settings'));
 const UserSettings = load(() => import('@/app/components/apps/settings/user-settings'));
 const TaskUserCheckinSettings = load(() => import('@/app/components/apps/tasks/settings/user-checkin-tasks'));
 const UserGroupSettings = load(() => import('@/app/components/apps/settings/user-groups'));
+const AdminProjects = load(() => import('@/app/components/apps/settings/projects'));
 // Bookkeeper General (the Bookkeeper page's settings)
 const BookkeeperGeneral = load(() => import('@/app/components/apps/time-clock/setting/menus/general'));
 const ShiftLists = load(() => import('@/app/components/apps/time-clock/setting/menus/shift/index'));
@@ -68,20 +73,19 @@ const ExpenseCategoryList = load(() => import('@/app/components/apps/time-clock/
 const LeavesGeneral = load(() => import('@/app/components/apps/leaves/settings/general'));
 const LeaveTypeList = load(() => import('@/app/components/apps/leaves/settings/leaves/list'));
 const HolidayList = load(() => import('@/app/components/apps/leaves/settings/holidays/list'));
-// Commercial General
+// Commercial General (the Commercial page's settings)
+const ProjectRolesList = load(() => import('@/app/components/apps/projects/setting/menus/roles'));
 const CommercialGeneral = load(() => import('@/app/components/apps/projects/setting/menus/general'));
-const KnowledgeBase = load(() => import('@/app/components/apps/tasks'));
-const AdminProjects = load(() => import('@/app/components/apps/settings/projects'));
 // H&S General (the Health & Safety page's settings)
 const HazardList = load(() => import('@/app/components/apps/health-safety/setting/menus/hazards'));
 const IncidentTypeList = load(() => import('@/app/components/apps/health-safety/setting/menus/incident-types'));
 const ThreatLevelList = load(() => import('@/app/components/apps/health-safety/setting/menus/threat-levels'));
-// Procurement (the Products / Stores settings)
+// Procurement (the Products page's settings)
+const TeamPricing = load(() => import('@/app/components/apps/team-pricing/index'));
 const StoreSettings = load(() => import('@/app/components/apps/settings/store-settings'));
 const StoreLimit = load(() => import('@/app/components/apps/products/settings/store-limit'));
 const UnitList = load(() => import('@/app/components/apps/units/list'));
 const ProductSetting = load(() => import('@/app/components/apps/time-clock/setting/product-settings'));
-const StoreList = load(() => import('@/app/components/apps/stores/list'));
 
 type TabContext = { companyId: number; onSaved: () => void };
 
@@ -96,26 +100,28 @@ type SettingTab = {
 
 type SettingSection = { id: string; title: string; icon: React.ElementType; tabs: SettingTab[] };
 
-// Admin Panel = "System Administration" in the client's sheet: its sub-departments (same names as on
-// Permission Access) on the left, their settings as tabs at the top.
-// Left out as the sheet marks them "Remove": Permission (replaced by Permission Access), Analytics
-// Score, Team Pricing. Their screens are not deleted.
+// Admin Panel = "System Administration" on Permission Access: its sub-departments on the left, in the
+// same order. Admin General 1 holds the Admin Panel's own settings (unchanged); every other section
+// holds the settings of its page (the same screens and order as that page's settings menu).
 const SECTIONS: SettingSection[] = [
     {
         id: 'admin_general',
         title: 'Admin General 1',
         icon: IconSettings,
         tabs: [
-            { id: 'notification', label: 'Notification', icon: IconBell, render: () => <NotificationSettings /> },
+            { id: 'notification', label: 'Notification Setting', icon: IconBell, render: () => <NotificationSettings /> },
+            { id: 'permissions', label: 'Permissions', icon: IconLock, render: () => <PermissionSettings /> },
             { id: 'company_trades', label: 'Company Trades', icon: IconCategory2, render: () => <TradeList /> },
             { id: 'trade_categories', label: 'Trade Categories', icon: IconCategoryPlus, render: () => <TradeCategoryList /> },
             { id: 'clients', label: 'Clients', icon: IconUsers, render: () => <ClientList /> },
             { id: 'remove_users', label: 'Remove Users', icon: IconUsersMinus, render: () => <RemoveUsers /> },
             { id: 'request_settings', label: 'Request Settings', icon: IconFileAlert, render: () => <RequestAction /> },
             { id: 'history', label: 'History', icon: IconExclamationCircle, render: () => <HistoryList /> },
+            { id: 'analytics_score', label: 'Analytics Score', icon: IconSquarePercentage, render: () => <AnalyticsScore /> },
             { id: 'users_permissions', label: 'Users Permissions', icon: IconUserCog, render: () => <UserSettings /> },
             { id: 'user_access', label: 'User Access', icon: IconUserCheck, render: () => <TaskUserCheckinSettings /> },
             { id: 'groups', label: 'Groups', icon: IconUsersGroup, render: () => <UserGroupSettings /> },
+            { id: 'project', label: 'Project', icon: IconBriefcase, render: () => <AdminProjects /> },
         ],
     },
     {
@@ -140,7 +146,7 @@ const SECTIONS: SettingSection[] = [
         tabs: [
             { id: 'general', label: 'General', icon: IconSettings, adminOnly: true, render: ({ onSaved }) => <LeavesGeneral onSaveSuccess={onSaved} /> },
             { id: 'leaves', label: 'Leaves', icon: IconDoorExit, adminOnly: true, render: () => <LeaveTypeList /> },
-            { id: 'holiday', label: 'Holiday', icon: IconCalendarOff, adminOnly: true, render: () => <HolidayList /> },
+            { id: 'holidays', label: 'Holidays', icon: IconCalendarOff, adminOnly: true, render: () => <HolidayList /> },
         ],
     },
     {
@@ -148,10 +154,8 @@ const SECTIONS: SettingSection[] = [
         title: 'Commercial General 1',
         icon: IconChartPie,
         tabs: [
+            { id: 'role', label: 'Role', icon: IconUserCheck, adminOnly: true, render: () => <ProjectRolesList /> },
             { id: 'general', label: 'General', icon: IconSettings, adminOnly: true, render: ({ onSaved }) => <CommercialGeneral onSaveSuccess={onSaved} /> },
-            // Was "Knowledge Base" in the sidebar; keeps its own "Tasks" permission check.
-            { id: 'knowledge_base', label: 'Knowledge Base', icon: IconFiles, render: () => <KnowledgeBase /> },
-            { id: 'project', label: 'Project', icon: IconBriefcase, render: () => <AdminProjects /> },
         ],
     },
     {
@@ -169,12 +173,11 @@ const SECTIONS: SettingSection[] = [
         title: 'Procurement 1',
         icon: IconShoppingCart,
         tabs: [
+            { id: 'team_pricing', label: 'Team Pricing', icon: IconCoin, adminOnly: true, render: () => <TeamPricing /> },
             { id: 'store_settings', label: 'Store Settings', icon: IconBuildingStore, adminOnly: true, render: () => <StoreSettings /> },
             { id: 'store_limit', label: 'Store Limit', icon: IconDatabase, adminOnly: true, render: () => <StoreLimit /> },
             { id: 'units', label: 'Units', icon: IconRulerMeasure, adminOnly: true, render: () => <UnitList /> },
             { id: 'product_permissions', label: 'Product Permissions', icon: IconSettings, adminOnly: true, render: () => <ProductSetting /> },
-            // "Add Store" (from Stock/Store): the stores list, with its Add Store button and form.
-            { id: 'add_store', label: 'Add Store', icon: IconBuildingStore, adminOnly: true, render: () => <StoreList /> },
         ],
     },
 ];
