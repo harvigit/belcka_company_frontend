@@ -29,7 +29,7 @@ import toast from 'react-hot-toast';
 import {getCoreRowModel, getPaginationRowModel, useReactTable} from '@tanstack/react-table';
 import TablePaginationFooter from '@/app/components/common/TablePaginationFooter';
 import api from '@/utils/axios';
-import {AccessUser, apiMessage, Draft, Layout, SetDetail, SetSummary, toDraft, webOn} from './lib';
+import {AccessUser, apiMessage, Layout, SetSummary} from './lib';
 
 const initials = (name: string) =>
     name
@@ -41,33 +41,31 @@ const initials = (name: string) =>
 
 const NO_COLUMNS: never[] = [];
 
-/** Read-only Web / App view of a user's set. */
+/** Read-only Web / App view of what a user really has (their user_permissions), with their set. */
 const ViewDrawer = ({user, set, onClose, onEditSet}: {user: AccessUser | null; set: SetSummary | null; onClose: () => void; onEditSet: (id: number) => void}) => {
-    const [detail, setDetail] = useState<{set: SetDetail; layout: Layout} | null>(null);
+    const [layout, setLayout] = useState<Layout | null>(null);
     const [tab, setTab] = useState<'web' | 'app'>('web');
 
     useEffect(() => {
-        setDetail(null);
         setTab('web');
-        if (!set) return;
-        api.get('permission-sets/get', {params: {id: set.id}})
-            .then((res) => setDetail(res.data.info))
-            .catch((error) => toast.error(apiMessage(error, 'Could not load the set')));
-    }, [set]);
+        if (!user || layout) return;
+        api.get('permission-sets/layout')
+            .then((res) => setLayout(res.data.info))
+            .catch((error) => toast.error(apiMessage(error, 'Could not load the permissions')));
+    }, [user, layout]);
 
-    const draft: Draft | null = detail ? toDraft(detail.set) : null;
-
-    // Groups with the permissions this set turns on (Web: department, App: section).
-    const groups =
-        detail && draft
-            ? tab === 'web'
-                ? detail.layout.web.map((dep) => ({
-                      id: dep.id,
-                      name: dep.name,
-                      items: [...dep.items, ...dep.subs.flatMap((s) => s.items)].filter((i) => webOn(detail.layout, draft, i.permission_id)),
-                  }))
-                : detail.layout.app.map((section) => ({id: section.id, name: section.name, items: section.items.filter((i) => draft.app[i.permission_id])}))
-            : [];
+    // Groups with the permissions the user has (Web: department, App: section).
+    const webIds = new Set(user?.web_permission_ids ?? []);
+    const appIds = new Set(user?.app_permission_ids ?? []);
+    const groups = layout
+        ? tab === 'web'
+            ? layout.web.map((dep) => ({
+                  id: dep.id,
+                  name: dep.name,
+                  items: [...dep.items, ...dep.subs.flatMap((s) => s.items)].filter((i) => webIds.has(i.permission_id)),
+              }))
+            : layout.app.map((section) => ({id: section.id, name: section.name, items: section.items.filter((i) => appIds.has(i.permission_id))}))
+        : [];
     const shown = groups.filter((g) => g.items.length);
 
     return (
@@ -115,65 +113,58 @@ const ViewDrawer = ({user, set, onClose, onEditSet}: {user: AccessUser | null; s
                                     </Button>
                                 )}
                             </Stack>
-                            {set && (
-                                <Stack direction="row" gap={1} mt={1.5}>
-                                    <Chip size="small" icon={<IconWorld size={14} />} label={`Web · ${set.web_count}`} />
-                                    <Chip size="small" icon={<IconDeviceMobile size={14} />} label={`App · ${set.app_count}`} />
-                                </Stack>
+                            <Stack direction="row" gap={1} mt={1.5}>
+                                <Chip size="small" icon={<IconWorld size={14} />} label={`Web · ${user.web_count}`} />
+                                <Chip size="small" icon={<IconDeviceMobile size={14} />} label={`App · ${user.app_count}`} />
+                            </Stack>
+                            {!set && (
+                                <Typography variant="body2" color="text.secondary" mt={1.5}>
+                                    Not on a set yet, so the user keeps the permissions given before. Choose a set from the dropdown in the list to replace them.
+                                </Typography>
                             )}
                         </Box>
                     </Box>
 
-                    {!set ? (
-                        <Box px={3} py={4} textAlign="center">
-                            <Typography variant="body2" color="text.secondary">
-                                This user has no permission set. Choose one from the dropdown in the list.
-                            </Typography>
-                        </Box>
-                    ) : (
-                        <>
-                            <Tabs
-                                value={tab}
-                                onChange={(_, v) => setTab(v)}
-                                variant="fullWidth"
-                                sx={{flexShrink: 0, mx: 3, mt: 2, borderBottom: 1, borderColor: 'divider', minHeight: 40, '& .MuiTab-root': {textTransform: 'none', minHeight: 40, fontWeight: 600}}}
-                            >
-                                <Tab value="web" label={`Web (${set.web_count})`} disableRipple />
-                                <Tab value="app" label={`App (${set.app_count})`} disableRipple />
-                            </Tabs>
+                    <Tabs
+                        value={tab}
+                        onChange={(_, v) => setTab(v)}
+                        variant="fullWidth"
+                        sx={{flexShrink: 0, mx: 3, mt: 2, borderBottom: 1, borderColor: 'divider', minHeight: 40, '& .MuiTab-root': {textTransform: 'none', minHeight: 40, fontWeight: 600}}}
+                    >
+                        <Tab value="web" label={`Web (${user.web_count})`} disableRipple />
+                        <Tab value="app" label={`App (${user.app_count})`} disableRipple />
+                    </Tabs>
 
-                            {/* Permissions this set turns on */}
-                            <Box sx={{flex: 1, minHeight: 0, overflowY: 'auto', px: 3, py: 2}}>
-                                {!detail ? (
-                                    <LinearProgress />
-                                ) : !shown.length ? (
-                                    <Typography variant="body2" color="text.secondary" textAlign="center" py={4}>
-                                        No {tab === 'web' ? 'web' : 'app'} access.
-                                    </Typography>
-                                ) : (
-                                    <Stack gap={1.5}>
-                                        {shown.map((g) => (
-                                            <Box key={g.id} sx={{border: 1, borderColor: 'divider', borderRadius: 2, p: 1.75}}>
-                                                <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1.25}>
-                                                    <Typography variant="subtitle2" fontWeight={700}>
-                                                        {g.name}
-                                                    </Typography>
-                                                    <Typography variant="caption" color="text.secondary">
-                                                        {g.items.length}
-                                                    </Typography>
-                                                </Stack>
-                                                <Stack direction="row" flexWrap="wrap" gap={0.75}>
-                                                    {g.items.map((i) => (
-                                                        <Chip key={i.permission_id} size="small" variant="outlined" color="primary" label={i.name} />
-                                                    ))}
-                                                </Stack>
-                                            </Box>
-                                        ))}
-                                    </Stack>
-                                )}
-                            </Box>
-                        </>
-                    )}
+                    {/* Permissions the user has */}
+                    <Box sx={{flex: 1, minHeight: 0, overflowY: 'auto', px: 3, py: 2}}>
+                        {!layout ? (
+                            <LinearProgress />
+                        ) : !shown.length ? (
+                            <Typography variant="body2" color="text.secondary" textAlign="center" py={4}>
+                                No {tab === 'web' ? 'web' : 'app'} access.
+                            </Typography>
+                        ) : (
+                            <Stack gap={1.5}>
+                                {shown.map((g) => (
+                                    <Box key={g.id} sx={{border: 1, borderColor: 'divider', borderRadius: 2, p: 1.75}}>
+                                        <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1.25}>
+                                            <Typography variant="subtitle2" fontWeight={700}>
+                                                {g.name}
+                                            </Typography>
+                                            <Typography variant="caption" color="text.secondary">
+                                                {g.items.length}
+                                            </Typography>
+                                        </Stack>
+                                        <Stack direction="row" flexWrap="wrap" gap={0.75}>
+                                            {g.items.map((i) => (
+                                                <Chip key={i.permission_id} size="small" variant="outlined" color="primary" label={i.name} />
+                                            ))}
+                                        </Stack>
+                                    </Box>
+                                ))}
+                            </Stack>
+                        )}
+                    </Box>
                 </Box>
             )}
         </Drawer>
@@ -232,6 +223,7 @@ const UsersTab = ({sets, onChanged, onEditSet}: {sets: SetSummary[]; onChanged: 
             const res = await api.post('permission-sets/assign', {set_id: setId, user_ids: userIds});
             toast.success(res.data.message || 'Set assigned');
             setUsers((prev) => prev.map((u) => (userIds.includes(u.id) ? {...u, permission_set_id: setId} : u)));
+            load(); // the new set changed what they have: fresh Web / App counts
             onChanged();
         } catch (error) {
             toast.error(apiMessage(error, 'Could not assign the set'));
@@ -323,8 +315,8 @@ const UsersTab = ({sets, onChanged, onEditSet}: {sets: SetSummary[]; onChanged: 
                                             </Select>
                                         )}
                                     </TableCell>
-                                    <TableCell align="right">{set?.web_count ?? 0}</TableCell>
-                                    <TableCell align="right">{set?.app_count ?? 0}</TableCell>
+                                    <TableCell align="right">{u.web_count}</TableCell>
+                                    <TableCell align="right">{u.app_count}</TableCell>
                                     <TableCell align="right">
                                         <Button size="small" startIcon={<IconEye size={16} />} onClick={() => setViewing(u)}>
                                             View
