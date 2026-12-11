@@ -44,6 +44,11 @@ export type AccessUser = {
     trade_name: string | null;
     is_admin: boolean;
     permission_set_id: number | null;
+    // What the user really has today (user_permissions). A user with no set keeps the permissions given before sets.
+    web_count: number;
+    app_count: number;
+    web_permission_ids: number[];
+    app_permission_ids: number[];
 };
 
 // Editable copy of a set: Web / App switch per permission, department / sub-department switches.
