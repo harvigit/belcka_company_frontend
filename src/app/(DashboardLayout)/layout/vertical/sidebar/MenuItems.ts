@@ -22,7 +22,6 @@ import {
   IconReportAnalytics,
   IconReportMedical,
   IconServer,
-  IconSettings,
   IconShieldLock,
   IconShoppingBag,
   IconShoppingCart,
@@ -33,6 +32,7 @@ import {
   IconUsersGroup,
 } from "@tabler/icons-react";
 import { NavGroup } from "@/app/(DashboardLayout)/types/layout/sidebar";
+import { ADMIN_SECTIONS, adminSectionHref } from "@/app/components/apps/admin-settings/sections-meta";
 
 // The sidebar follows the Permission Access page (web permissions), in the same order:
 // department heading → sub-department ("Commercial 1", "Bookkeeper 1", ...) → its pages.
@@ -163,7 +163,8 @@ const MenuItems: NavGroup[] = [
   ]),
 
   // ---------------------------------------------------------------- System Administration
-  // Its sub-departments (Admin General 1, Bookkeeper General 1, ...) are inside the Admin Panel.
+  // Permission Access, then the sections that were inside the Admin Panel (same names and order as on
+  // Permission Access). Each opens /admin-settings/<section> with its settings as tabs.
   { navlabel: true, subheader: "System Administration" },
   {
     id: uniqueId(),
@@ -173,21 +174,21 @@ const MenuItems: NavGroup[] = [
     icon: IconShieldLock,
     href: "/apps/permission-access",
   },
+  ...ADMIN_SECTIONS.map((section) => ({
+    id: uniqueId(),
+    title: section.title,
+    // Admin General 1: admins and the Settings permission (as the Admin Panel was).
+    // The module settings sections: company admins only (admin_settings is no permission's slug).
+    slug: section.adminOnly ? "admin_settings" : "settings",
+    icon: section.icon,
+    href: adminSectionHref(section),
+  })),
 
   // ---------------------------------------------------------------- Top Bar
   // As on Permission Access ("Top Bar": Time Tracking). Teams, Forms, Requests, Conflicts and
   // Knowledge Base are not web permissions there (switched off for the web), so they are not listed.
   { navlabel: true, subheader: "Top Bar" },
   { id: uniqueId(), title: "Time Tracking", slug: "time_tracking", icon: IconReport, href: "/apps/time-tracking/list" },
-
-  // Settings stays last: SidebarItems pins the "settings" slug to the bottom of the sidebar.
-  {
-    id: uniqueId(),
-    title: "Admin Panel",
-    slug: "settings",
-    icon: IconSettings,
-    href: "/admin-settings",
-  },
 ];
 
 export default MenuItems;

@@ -64,15 +64,7 @@ const SidebarItems = () => {
   const lgUp = useMediaQuery((theme) => theme.breakpoints.up("lg"));
   const hideMenu = lgUp ? isCollapse == "mini-sidebar" && !isSidebarHover : "";
 
-  // The settings item ("Admin Panel") is always shown last, pinned below every section.
-  const isSettingsItem = (item: any) =>
-    item.slug === "settings" || item.title === "Settings";
-
-  const mainMenuItems = filteredMenuItems.filter(
-    (item: any) => !isSettingsItem(item),
-  );
-
-  const bottomMenuItems = filteredMenuItems.filter(isSettingsItem);
+  const mainMenuItems = filteredMenuItems;
 
   const departments = useMemo(
     () => groupByDepartment(mainMenuItems),
@@ -163,7 +155,7 @@ const SidebarItems = () => {
         height: "calc(100dvh - 77px)",
       }}
     >
-      {/* TOP MENU — scrolls on its own, so the logo and the pinned Admin Panel stay in place. */}
+      {/* The menu scrolls on its own, so the logo stays in place. */}
       <Box
         component="nav"
         aria-label="Departments"
@@ -203,20 +195,6 @@ const SidebarItems = () => {
               </React.Fragment>
             );
           })}
-        </List>
-      </Box>
-
-      <Box>
-        <List className="sidebarNav">
-          {bottomMenuItems.map((item: any) => (
-            <NavItem
-              item={item}
-              key={item.id}
-              pathDirect={pathDirect}
-              hideMenu={hideMenu}
-              onClick={() => setIsMobileSidebar(!isMobileSidebar)}
-            />
-          ))}
         </List>
       </Box>
     </Box>

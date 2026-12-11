@@ -116,7 +116,8 @@ export function hasAnyPermission(
 }
 
 // Menu slugs a company admin always sees, whatever their Admin set says (no lock-out).
-const ADMIN_ALWAYS_SLUGS = ["permission_access", "settings"];
+// admin_settings: System Administration sections with module settings (no permission has this slug).
+const ADMIN_ALWAYS_SLUGS = ["permission_access", "settings", "admin_settings"];
 
 export function canAccessMenuItem(
     item: MenuAccessItem | null | undefined,
@@ -206,7 +207,7 @@ const LANDING_PAGE_ORDER = [
     "/apps/collect/list",
     "/apps/vehicles/list",
     "/apps/paypilot",
-    "/admin-settings",
+    "/admin-settings/admin-general",
 ];
 
 export function getFirstAccessibleWebPath(
