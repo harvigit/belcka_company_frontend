@@ -127,6 +127,12 @@ export function canAccessMenuItem(
     // Admins follow their Admin set too; these pages stay theirs so they can always fix their access.
     if (isAdmin && ADMIN_ALWAYS_SLUGS.includes(item.slug || "")) return true;
     if (!isAdmin && item.slug === "health_safety") return false;
+    // Group Report opens on the Bookkeeper page, so it needs Bookkeeper access, then the page's own
+    // rule: admins, or users with the Group Report permission.
+    if (item.slug === "group-report") {
+        return hasPermission(permissions, "bookkeeper")
+            && (isAdmin || hasPermission(permissions, "group-report"));
+    }
 
     if (item.children && item.children.length > 0) {
         return item.children.some((child) => canAccessMenuItem(child, permissions, isAdmin))
@@ -173,14 +179,60 @@ export function filterSidebarMenuItems<T extends MenuAccessItem>(
     });
 }
 
+// Where users land after login: the first of these pages they can open. This is the order the
+// sidebar had before it was grouped by department, so regrouping the menu does not move anyone's
+// landing page. Pages not listed here follow, in sidebar order.
+const LANDING_PAGE_ORDER = [
+    "/apps/users/list",
+    "/apps/permission-access",
+    "/apps/teams/list",
+    "/apps/time-clock/list",
+    "/apps/leaves/list",
+    "/apps/time-tracking/list",
+    "/apps/project/list",
+    "/apps/surveys/list",
+    "/apps/map",
+    "/apps/expenses/list",
+    "/apps/priceworks/list",
+    "/apps/tasks/list",
+    "/apps/health-safety/index",
+    "/apps/certificates",
+    "/apps/forms",
+    "/apps/contracts",
+    "/apps/contract-approvals",
+    "/apps/requests",
+    "/apps/conflicts/index",
+    "/dashboard/buyer",
+    "/apps/products/list",
+    "/apps/stocks/list",
+    "/apps/tools/list",
+    "/apps/stores/list",
+    "/apps/categories/list",
+    "/apps/suppliers/list",
+    "/apps/collect/list",
+    "/apps/vehicles/list",
+    "/apps/paypilot",
+    "/admin-settings",
+];
+
 export function getFirstAccessibleWebPath(
     permissions: Permission[],
     isAdmin: boolean
 ): string {
-    for (const item of MenuItems as NavGroup[]) {
-        if (item.subheader || item.navlabel || !item.href) continue;
+    const pages = (MenuItems as NavGroup[]).filter(
+        // Panel links (href with "?") open inside another page; never land on them.
+        (item) => !item.subheader && !item.navlabel && item.href && !item.href.includes("?")
+    );
+    const rank = (href = "") => {
+        const index = LANDING_PAGE_ORDER.indexOf(href);
+        return index === -1 ? LANDING_PAGE_ORDER.length : index;
+    };
+    // Array.prototype.sort is stable, so unlisted pages keep their sidebar order.
+    pages.sort((a, b) => rank(a.href) - rank(b.href));
+
+    for (const item of pages) {
         if (canAccessMenuItem(item, permissions, isAdmin)) {
-            return item.href;
+            return item.href as string;
         }
     }
 

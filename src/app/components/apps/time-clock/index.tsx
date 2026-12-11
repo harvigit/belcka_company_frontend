@@ -656,6 +656,26 @@ const TimeClock = ({queryParams}: Props) => {
     const penaltyHistoryMounted = useHasOpened(openPenaltyHistory);
     const [relatedListView, setRelatedListView] = useState<RelatedListView>(null);
 
+    // Sidebar links Finance > Activity / Group Report open those panels here (?panel=activity|group-report).
+    // The param is cleared once the panel opens, so the same link opens it again after it is closed.
+    const panelParam = searchParams?.get('panel');
+    useEffect(() => {
+        if (panelParam === 'activity') {
+            setOpenDrawer(true);
+        } else if (panelParam === 'group-report') {
+            // Permissions may still be loading: wait until the Group Report rule allows it.
+            if (!canViewGroupReport) return;
+            setRelatedListView('group');
+        } else {
+            return;
+        }
+        const rest = new URLSearchParams(searchParams?.toString());
+        rest.delete('panel');
+        const currentPath = pathname || '/apps/time-clock/list';
+        router.replace(rest.toString() ? `${currentPath}?${rest.toString()}` : currentPath, {scroll: false});
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [panelParam, canViewGroupReport]);
+
     const [selectedConflictUserId, setSelectedConflictUserId] = useState<any>(null);
 
     // Pay Rate Permission

@@ -17,6 +17,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { CustomizerContext } from "@/app/context/customizerContext";
 import { ItemType } from "@/app/(DashboardLayout)/types/layout/sidebar";
+import { isNavItemActive } from "../navActive";
 
 export default function NavItem({
   item,
@@ -32,17 +33,7 @@ export default function NavItem({
   const Icon = item?.icon;
   const theme = useTheme();
   const { t } = useTranslation();
-  const isSelected = Boolean(
-    item?.href && (
-      pathDirect === item.href ||
-      pathDirect.startsWith(`${item.href}/`) ||
-      (item.href === "/apps/surveys/list" &&
-        (pathDirect.startsWith("/apps/surveys") || pathDirect.startsWith("/surveys"))) ||
-      item.matchRoutes?.some(
-        (route) => pathDirect === route || pathDirect.startsWith(`${route}/`),
-      )
-    ),
-  );
+  const isSelected = isNavItemActive(item, pathDirect);
 
   const itemIcon = Icon ? (
     (level ?? 1) > 1 ? (
