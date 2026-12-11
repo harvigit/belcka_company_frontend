@@ -13,6 +13,7 @@ import {
     MenuItem,
     Stack,
     TextField,
+    Tooltip,
     Typography,
 } from '@mui/material';
 import {IconCopy, IconEdit, IconPlus, IconTrash} from '@tabler/icons-react';
@@ -202,7 +203,7 @@ const SetsList = ({sets, loading, onOpen, onChanged}: {sets: SetSummary[]; loadi
                                 </Typography>
                                 <Stack direction="row" gap={0.5} flexWrap="wrap" justifyContent="flex-end">
                                     {s.is_locked && <Chip size="small" color="error" variant="outlined" label="Admins" />}
-                                    {s.is_default && <Chip size="small" color="success" label="New users" />}
+                                    {s.is_default && <Chip size="small" color="success" label="Default" />}
                                 </Stack>
                             </Stack>
                             <Typography variant="body2" color="text.secondary" sx={{minHeight: 40}}>
@@ -226,16 +227,21 @@ const SetsList = ({sets, loading, onOpen, onChanged}: {sets: SetSummary[]; loadi
                                 <Button size="small" variant="outlined" startIcon={<IconCopy size={16} />} onClick={() => openCopy(s)}>
                                     Copy
                                 </Button>
-                                <Button
-                                    size="small"
-                                    variant="outlined"
-                                    color="error"
-                                    startIcon={<IconTrash size={16} />}
-                                    disabled={s.is_locked}
-                                    onClick={() => setDeleting(s)}
-                                >
-                                    Delete
-                                </Button>
+                                {/* The default set stays: another set has to be made the default before it can go. */}
+                                <Tooltip title={!s.is_locked && s.is_default ? 'This set is the default for new users. Make another set the default first.' : ''}>
+                                    <span>
+                                        <Button
+                                            size="small"
+                                            variant="outlined"
+                                            color="error"
+                                            startIcon={<IconTrash size={16} />}
+                                            disabled={s.is_locked || s.is_default}
+                                            onClick={() => setDeleting(s)}
+                                        >
+                                            Delete
+                                        </Button>
+                                    </span>
+                                </Tooltip>
                             </Stack>
                         </Box>
                     ))}

@@ -257,11 +257,30 @@ const SetEditor = ({setId, sets, onBack, onSaved, onOpen}: {setId: number; sets:
             <Box sx={{display: 'grid', gap: 2, gridTemplateColumns: {xs: '1fr', md: '1fr 2fr auto'}, alignItems: 'center', mb: 2}}>
                 <TextField size="small" label="Set name" value={draft.name} disabled={locked} onChange={(e) => update((d) => ({...d, name: e.target.value}))} />
                 <TextField size="small" label="Description" value={draft.description} onChange={(e) => update((d) => ({...d, description: e.target.value}))} />
-                <FormControlLabel
-                    sx={{ml: 0, gap: 1.5, '& .MuiFormControlLabel-label': ITEM}}
-                    control={<IOSSwitch checked={draft.is_default} disabled={locked} onChange={(e) => update((d) => ({...d, is_default: e.target.checked}))} />}
-                    label="Default for new users"
-                />
+                <Box>
+                    {/* One set is always the default: it is not switched off here, it moves when another set turns it on. */}
+                    <FormControlLabel
+                        sx={{ml: 0, gap: 1.5, '& .MuiFormControlLabel-label': ITEM}}
+                        control={
+                            <IOSSwitch
+                                checked={draft.is_default}
+                                disabled={locked || set.is_default}
+                                onChange={(e) => update((d) => ({...d, is_default: e.target.checked}))}
+                            />
+                        }
+                        label="Default for new users"
+                    />
+                    {!locked && set.is_default && (
+                        <Typography variant="caption" color="text.secondary" display="block" mt={0.5}>
+                            To change the default, turn it on in another set.
+                        </Typography>
+                    )}
+                    {!locked && !set.is_default && draft.is_default && (
+                        <Typography variant="caption" color="text.secondary" display="block" mt={0.5}>
+                            On save, this set replaces the current default.
+                        </Typography>
+                    )}
+                </Box>
             </Box>
 
             <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1} mb={1}>
