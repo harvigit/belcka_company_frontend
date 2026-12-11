@@ -41,11 +41,14 @@ import { ADMIN_SECTIONS, adminSectionAccess, adminSectionHref } from "@/app/comp
 // Approve Invoices, Customers, Record Payments, Answer Payment Queries) are not.
 // Pages are shown by permission (`slug`, or `title` as the permission name) — see lib/permissions.ts.
 
-const subDepartment = (title: string, icon: NavGroup["icon"], tabs: NavGroup[]): NavGroup => ({
+// webGroup: its switch on Permission Access (permission-sets.layout.ts). Off (or its department
+// off) hides it with all its pages for users on a permission set.
+const subDepartment = (title: string, webGroup: string, icon: NavGroup["icon"], tabs: NavGroup[]): NavGroup => ({
   id: uniqueId(),
   title,
   icon,
   subDepartment: true,
+  webGroup,
   // Static fallback (header search); the sidebar links to the first page the user can open.
   href: tabs.find((tab) => !tab.href?.includes("?"))?.href,
   children: tabs.map((tab) => ({ id: uniqueId(), ...tab })),
@@ -54,7 +57,7 @@ const subDepartment = (title: string, icon: NavGroup["icon"], tabs: NavGroup[]):
 const MenuItems: NavGroup[] = [
   // ---------------------------------------------------------------- Commercial Management
   { navlabel: true, subheader: "Commercial Management" },
-  subDepartment("Commercial 1", IconChartPie, [
+  subDepartment("Commercial 1", "commercial_1", IconChartPie, [
     { title: "Commercial", slug: "project", icon: IconChartPie, href: "/apps/project/list" },
     { title: "Addresses", slug: "addresses", icon: IconHome2, href: "/apps/addresses/list" },
     { title: "Cases", slug: "cases", icon: IconBriefcase, href: "/apps/cases/list" },
@@ -82,7 +85,7 @@ const MenuItems: NavGroup[] = [
 
   // ---------------------------------------------------------------- Finance
   { navlabel: true, subheader: "Finance" },
-  subDepartment("Bookkeeper 1", IconTicket, [
+  subDepartment("Bookkeeper 1", "bookkeeper_1", IconTicket, [
     { title: "Bookkeeper", slug: "bookkeeper", icon: IconTicket, href: "/apps/time-clock/list" },
     {
       title: "Users",
@@ -107,7 +110,7 @@ const MenuItems: NavGroup[] = [
 
   // ---------------------------------------------------------------- People & HR
   { navlabel: true, subheader: "People & HR" },
-  subDepartment("HR 1", IconUsersGroup, [
+  subDepartment("HR 1", "hr_1", IconUsersGroup, [
     // Shown to admins and to users given the Contract Approvals / Contracts permission.
     {
       title: "Contract Approvals",
@@ -121,7 +124,7 @@ const MenuItems: NavGroup[] = [
 
   // ---------------------------------------------------------------- H&S & Compliance
   { navlabel: true, subheader: "H&S & Compliance" },
-  subDepartment("Health & Safety", IconReportMedical, [
+  subDepartment("Health & Safety", "health_safety_1", IconReportMedical, [
     {
       title: "Health & Safety",
       slug: "health_safety",
@@ -132,7 +135,7 @@ const MenuItems: NavGroup[] = [
 
   // ---------------------------------------------------------------- Procurement
   { navlabel: true, subheader: "Procurement" },
-  subDepartment("Home 1", IconHome, [
+  subDepartment("Home 1", "home_1", IconHome, [
     // The buyer dashboard (was "Dashboard (Buyer)" > Home) is not a permission of its own: it opens
     // with Purchasing. Kept first so the page stays reachable.
     { title: "Home", slug: "purchasing", icon: IconHome, href: "/dashboard/buyer" },
@@ -152,7 +155,7 @@ const MenuItems: NavGroup[] = [
     { title: "Suppliers", slug: "suppliers", icon: IconBox, href: "/apps/suppliers/list" },
     { title: "Categories", slug: "categories", icon: IconKeyframes, href: "/apps/categories/list" },
   ]),
-  subDepartment("Vehicles 2", IconCar, [
+  subDepartment("Vehicles 2", "vehicles_2", IconCar, [
     {
       title: "Vehicles",
       slug: "vehicles",

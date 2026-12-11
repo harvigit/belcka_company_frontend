@@ -89,6 +89,8 @@ export async function getUserPermissions(
             const payload = {
                 user_id: userId,
                 company_id: companyId,
+                // Also the department / sub-department switches of the user's permission set (web only).
+                include_web_groups: true,
             };
 
             const response = await api.post("/dashboard/user-permissions", payload);
@@ -161,9 +163,14 @@ export function canAccessMenuItem(
     isAdmin: boolean
 ): boolean {
     if (!item || item.subheader || item.navlabel) return false;
-    // Pages without a permission of their own (System Administration > Admin General 1, ...) follow
-    // their switch on Permission Access, for admins too. Users not on a set keep the rules below.
-    if (item.webGroup && isOnPermissionSet(permissions)) return isWebGroupOn(permissions, item.webGroup);
+    // Users on a permission set: a department / sub-department switched off on Permission Access hides
+    // it, for admins too. Pages without a permission of their own (System Administration > Admin
+    // General 1, ...) are shown by their switch alone. Users not on a set keep the rules below.
+    if (item.webGroup && isOnPermissionSet(permissions)) {
+        if (!isWebGroupOn(permissions, item.webGroup)) return false;
+        // A page of its own; a sub-department still needs one of its pages (checked below).
+        if (!item.children) return true;
+    }
     // Admins follow their Admin set too; these pages stay theirs so they can always fix their access.
     if (isAdmin && ADMIN_ALWAYS_SLUGS.includes(item.slug || "")) return true;
     // Users on a set get Health & Safety when the set has it on; others keep the old rule (admins only).
@@ -256,7 +263,8 @@ export function getFirstAccessibleWebPath(
 ): string {
     // Sub-departments ("Commercial 1", ...) hold their pages as children.
     const pages = (MenuItems as NavGroup[])
-        .flatMap((item) => (item.subDepartment ? item.children ?? [] : [item]))
+        // A sub-department switched off on Permission Access takes its pages with it.
+        .flatMap((item) => (item.subDepartment ? (canAccessMenuItem(item, permissions, isAdmin) ? item.children ?? [] : []) : [item]))
         // Panel links (href with "?") open inside another page; never land on them.
         .filter((item) => !item.subheader && !item.navlabel && item.href && !item.href.includes("?"));
     const rank = (href = "") => {

@@ -163,13 +163,16 @@ const SetEditor = ({setId, sets, onBack, onSaved, onOpen}: {setId: number; sets:
                 }
                 const depOn = draft.groups[dep.id] !== false;
                 const all = dep.subs.flatMap((s) => s.items);
-                const onCount = all.filter((i) => webOn(layout, draft, i.permission_id)).length;
+                // A sub-department without permissions (System Administration > Admin General 1, ...) is one page.
+                const pages = dep.subs.filter((s) => !s.items.length);
+                const onCount =
+                    all.filter((i) => webOn(layout, draft, i.permission_id)).length + pages.filter((s) => depOn && draft.groups[s.id] !== false).length;
                 return (
                     <Box key={dep.id}>
                         <Box sx={rowSx(0)}>
                             {caret(dep.id, dep.name)}
                             <Typography sx={HEADER}>{dep.name}</Typography>
-                            <Typography sx={META}>{dep.subs.length ? `${onCount}/${all.length} on` : 'No permissions yet'}</Typography>
+                            <Typography sx={META}>{dep.subs.length ? `${onCount}/${all.length + pages.length} on` : 'No permissions yet'}</Typography>
                             {sw(depOn, (v) => update((d) => ({...d, groups: {...d.groups, [dep.id]: v}})), false, dep.name)}
                         </Box>
                         {!closed.has(dep.id) &&
