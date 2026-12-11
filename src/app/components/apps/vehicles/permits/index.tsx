@@ -117,7 +117,7 @@ const PermitsPage: React.FC = () => {
 
     const [focus, setFocus] = useState<Focus>('all');
     const [search, setSearch] = useState('');
-    const [filters, setFilters] = useState({state: '', vehicle: ''});
+    const [filters, setFilters] = useState({state: '', vehicle: '', zone: ''});
     const [sorting, setSorting] = useState<SortingState>([]);
     const [pagination, setPagination] = useState({pageIndex: 0, pageSize: 50});
     const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -152,6 +152,7 @@ const PermitsPage: React.FC = () => {
             if (focus === 'attention' && !ATTENTION.includes(state)) return false;
             if (filters.state && state !== filters.state) return false;
             if (filters.vehicle && String(p.vehicle_id) !== filters.vehicle) return false;
+            if (filters.zone && p.zone.trim().toLowerCase() !== filters.zone) return false;
             if (!term) return true;
             return [p.registration ?? '', p.zone, p.issuer, p.reference, p.driver ?? '', p.requested_by]
                 .join(' ')
@@ -370,6 +371,10 @@ const PermitsPage: React.FC = () => {
     const vehicleOptions = [...new Map(all.map((p) => [p.vehicle_id, p.registration ?? ''])).entries()].map(
         ([id, registration]) => ({value: String(id), label: registration}),
     );
+    // the zones on permits; one zone typed in another letter case counts once
+    const zoneOptions = [...new Map(all.map((p) => [p.zone.trim().toLowerCase(), p.zone.trim()])).entries()]
+        .map(([value, label]) => ({value, label}))
+        .sort((a, b) => a.label.localeCompare(b.label));
     const stateOptions = (Object.keys(PERMIT_STATE) as PermitState[]).map((s) => ({
         value: s,
         label: PERMIT_STATE[s].label,
@@ -463,10 +468,11 @@ const PermitsPage: React.FC = () => {
                     />
                     <FilterButton
                         value={filters}
-                        onApply={(v) => setFilters({state: v.state ?? '', vehicle: v.vehicle ?? ''})}
+                        onApply={(v) => setFilters({state: v.state ?? '', vehicle: v.vehicle ?? '', zone: v.zone ?? ''})}
                         fields={[
                             {key: 'state', label: 'Status', options: stateOptions},
                             {key: 'vehicle', label: 'Vehicle', options: vehicleOptions, searchable: true},
+                            {key: 'zone', label: 'Zone', options: zoneOptions, searchable: true},
                         ]}
                     />
                 </Stack>
