@@ -59,7 +59,7 @@ const PermissionAccess = () => {
                 <Tab value="sets" icon={<IconShieldLock size={20} />} iconPosition="top" label="Permission Sets" disableRipple />
                 <Tab value="users" icon={<IconUsers size={20} />} iconPosition="top" label="Users" disableRipple />
             </Tabs>
-            <Box sx={{p: {xs: 2, md: 3}, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflowY: tab === 'users' ? 'hidden' : 'auto'}}>
+            <Box sx={{p: {xs: 2, md: 3}, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflowY: tab === 'users' || editId ? 'hidden' : 'auto'}}>
                 {tab === 'users' ? (
                     <UsersTab sets={sets} onChanged={changed} onEditSet={openSet} />
                 ) : editId ? (

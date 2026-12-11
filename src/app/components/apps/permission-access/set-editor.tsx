@@ -224,7 +224,8 @@ const SetEditor = ({setId, sets, onBack, onSaved, onOpen}: {setId: number; sets:
     );
 
     return (
-        <Box>
+        // Header, name fields and Web / App tabs stay put; only the permission list scrolls.
+        <Box sx={{flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column'}}>
             <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1} flexWrap="wrap" mb={2}>
                 <Button color="inherit" startIcon={<IconArrowLeft size={18} />} onClick={onBack}>
                     All sets
@@ -278,7 +279,17 @@ const SetEditor = ({setId, sets, onBack, onSaved, onOpen}: {setId: number; sets:
                 </Stack>
             </Stack>
 
-            <Box sx={{border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden', '& > div:first-of-type > div:first-of-type': {borderTop: 0}}}>
+            <Box
+                sx={{
+                    flex: '1 1 auto',
+                    minHeight: 120,
+                    overflowY: 'auto',
+                    border: 1,
+                    borderColor: 'divider',
+                    borderRadius: 2,
+                    '& > div:first-of-type > div:first-of-type': {borderTop: 0},
+                }}
+            >
                 {platform === 'web' ? webTree : appTree}
             </Box>
             <Typography sx={{...META, whiteSpace: 'normal'}} display="block" mt={1}>
